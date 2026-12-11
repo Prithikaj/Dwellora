@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+
+{% block title %}Welcome{% endblock %}
+
+{% block content %}
+
+<!-- ================================================================ -->
+<!-- HERO                                                               -->
+<!-- ================================================================ -->
+<section class="dw-hero">
+  <div class="container-xl">
+    <div class="row align-items-center min-vh-75 py-5 gy-5">
+
+      <!-- Left: copy -->
+      <div class="col-lg-6">
+        <span class="badge dw-badge-pill mb-3">
+          <i class="bi bi-stars me-1"></i>AI-Powered Platform
+        </span>
+
+        <h1 class="dw-hero-title">
+          Smart Accommodation.<br>
+          <span class="dw-text-gradient">Seamless Operations.</span><br>
+          Intelligent Decisions.
+        </h1>
+
+        <p class="dw-hero-subtitle mt-3">
+          dwellora unifies every aspect of employee accommodation—buildings,
+          rooms, beds, residents, maintenance, rent and AI-driven
+          recommendations—into one secure, enterprise-grade platform.
+        </p>
+
+        <div class="d-flex flex-wrap gap-3 mt-4">
+          <a href="#" class="btn dw-btn-primary btn-lg px-4">
+            <i class="bi bi-box-arrow-in-right me-2"></i>Sign In to Portal
+          </a>
+          <a href="{{ url_for('health.health') }}" class="btn dw-btn-outline btn-lg px-4" target="_blank">
+            <i class="bi bi-activity me-2"></i>System Status
+          </a>
+        </div>
+      </div>
+
+      <!-- Right: feature cards -->
+      <div class="col-lg-6">
+        <div class="row g-3">
+
+          <div class="col-sm-6">
+            <div class="dw-feature-card h-100">
+              <div class="dw-feature-icon bg-primary bg-opacity-10 text-primary">
+                <i class="bi bi-buildings"></i>
+              </div>
+              <h6 class="dw-feature-title">Property Management</h6>
+              <p class="dw-feature-text">Manage buildings, floors, rooms and beds with real-time occupancy tracking.</p>
+            </div>
+          </div>
+
+          <div class="col-sm-6">
+            <div class="dw-feature-card h-100">
+              <div class="dw-feature-icon bg-success bg-opacity-10 text-success">
+                <i class="bi bi-robot"></i>
+              </div>
+              <h6 class="dw-feature-title">AI Recommendations</h6>
+              <p class="dw-feature-text">Explainable bed recommendations powered by rule-based AI and Groq LLM.</p>
+            </div>
+          </div>
+
+          <div class="col-sm-6">
+            <div class="dw-feature-card h-100">
+              <div class="dw-feature-icon bg-warning bg-opacity-10 text-warning">
+                <i class="bi bi-tools"></i>
+              </div>
+              <h6 class="dw-feature-title">Maintenance</h6>
+              <p class="dw-feature-text">Submit, assign and track maintenance requests with technician workflows.</p>
+            </div>
+          </div>
+
+          <div class="col-sm-6">
+            <div class="dw-feature-card h-100">
+              <div class="dw-feature-icon bg-info bg-opacity-10 text-info">
+                <i class="bi bi-graph-up-arrow"></i>
+              </div>
+              <h6 class="dw-feature-title">Occupancy Forecast</h6>
+              <p class="dw-feature-text">3-month occupancy forecasting using contract dates and hiring plans.</p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ -->
+<!-- PORTALS OVERVIEW                                                   -->
+<!-- ================================================================ -->
+<section class="dw-portals-section py-5">
+  <div class="container-xl">
+    <div class="text-center mb-5">
+      <h2 class="dw-section-title">Three Purpose-Built Portals</h2>
+      <p class="text-muted">Every role gets a tailored workspace.</p>
+    </div>
+
+    <div class="row g-4 justify-content-center">
+
+      <div class="col-md-4">
+        <div class="dw-portal-card dw-portal-admin text-center p-4 h-100">
+          <div class="dw-portal-icon mx-auto mb-3">
+            <i class="bi bi-shield-lock-fill"></i>
+          </div>
+          <h5>Admin Portal</h5>
+          <p class="text-muted small">
+            User management, system configuration, audit logs and platform-wide oversight.
+          </p>
+          <a href="#" class="btn dw-btn-primary btn-sm mt-2">
+            <i class="bi bi-arrow-right me-1"></i>Admin Login
+          </a>
+        </div>
+      </div>
+
+      <div class="col-md-4">
+        <div class="dw-portal-card dw-portal-manager text-center p-4 h-100">
+          <div class="dw-portal-icon mx-auto mb-3">
+            <i class="bi bi-person-workspace"></i>
+          </div>
+          <h5>Accommodation Manager</h5>
+          <p class="text-muted small">
+            Allocations, transfers, check-in/out, maintenance, rent and dashboards.
+          </p>
+          <a href="#" class="btn dw-btn-success btn-sm mt-2">
+            <i class="bi bi-arrow-right me-1"></i>Manager Login
+          </a>
+        </div>
+      </div>
+
+      <div class="col-md-4">
+        <div class="dw-portal-card dw-portal-resident text-center p-4 h-100">
+          <div class="dw-portal-icon mx-auto mb-3">
+            <i class="bi bi-house-heart-fill"></i>
+          </div>
+          <h5>Resident Portal</h5>
+          <p class="text-muted small">
+            View your room, raise maintenance requests, download rent statements.
+          </p>
+          <a href="#" class="btn dw-btn-info btn-sm mt-2">
+            <i class="bi bi-arrow-right me-1"></i>Resident Login
+          </a>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+{% endblock %}

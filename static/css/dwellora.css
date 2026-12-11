@@ -1,0 +1,336 @@
+/* ============================================================
+   dwellora — Global Stylesheet
+   Smart Accommodation. Seamless Operations. Intelligent Decisions.
+   ============================================================ */
+
+/* ---- CSS Custom Properties --------------------------------- */
+:root {
+  /* Brand palette */
+  --dw-primary:        #2563eb;   /* Cobalt blue  */
+  --dw-primary-dark:   #1d4ed8;
+  --dw-primary-light:  #eff6ff;
+  --dw-accent:         #06b6d4;   /* Cyan accent  */
+  --dw-success:        #16a34a;
+  --dw-warning:        #d97706;
+  --dw-danger:         #dc2626;
+  --dw-info:           #0891b2;
+
+  /* Neutrals */
+  --dw-gray-50:        #f8fafc;
+  --dw-gray-100:       #f1f5f9;
+  --dw-gray-200:       #e2e8f0;
+  --dw-gray-600:       #475569;
+  --dw-gray-800:       #1e293b;
+  --dw-gray-900:       #0f172a;
+
+  /* Typography */
+  --dw-font-body:      'Segoe UI', system-ui, -apple-system, sans-serif;
+  --dw-font-mono:      'Consolas', 'Courier New', monospace;
+
+  /* Spacing & shape */
+  --dw-radius:         0.75rem;
+  --dw-radius-sm:      0.5rem;
+  --dw-radius-lg:      1.25rem;
+  --dw-shadow-sm:      0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06);
+  --dw-shadow:         0 4px 6px -1px rgba(0,0,0,.1), 0 2px 4px -2px rgba(0,0,0,.1);
+  --dw-shadow-lg:      0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1);
+
+  /* Transitions */
+  --dw-transition:     150ms ease;
+}
+
+/* ---- Base -------------------------------------------------- */
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--dw-font-body);
+  color: var(--dw-gray-800);
+  background-color: var(--dw-gray-50);
+  line-height: 1.6;
+}
+
+a {
+  color: var(--dw-primary);
+  text-decoration: none;
+  transition: color var(--dw-transition);
+}
+a:hover { color: var(--dw-primary-dark); }
+
+img { max-width: 100%; height: auto; }
+
+/* ---- Navbar ------------------------------------------------ */
+.dw-navbar {
+  background: linear-gradient(135deg, var(--dw-gray-900) 0%, #1e3a5f 100%);
+  padding: .75rem 0;
+}
+
+.dw-brand-name {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: -.5px;
+}
+
+.dw-brand-accent {
+  color: var(--dw-accent);
+}
+
+.dw-brand-icon {
+  font-size: 1.6rem;
+  color: var(--dw-accent);
+}
+
+.dw-navbar .nav-link {
+  color: rgba(255,255,255,.85) !important;
+  font-size: .9rem;
+  font-weight: 500;
+  padding: .4rem .75rem !important;
+  border-radius: var(--dw-radius-sm);
+  transition: background var(--dw-transition), color var(--dw-transition);
+}
+.dw-navbar .nav-link:hover,
+.dw-navbar .nav-link.active {
+  background: rgba(255,255,255,.12);
+  color: #fff !important;
+}
+
+/* ---- Buttons ----------------------------------------------- */
+.dw-btn-primary {
+  background: var(--dw-primary);
+  border-color: var(--dw-primary);
+  color: #fff;
+  font-weight: 600;
+  border-radius: var(--dw-radius-sm);
+  transition: background var(--dw-transition), transform var(--dw-transition), box-shadow var(--dw-transition);
+}
+.dw-btn-primary:hover, .dw-btn-primary:focus {
+  background: var(--dw-primary-dark);
+  border-color: var(--dw-primary-dark);
+  color: #fff;
+  box-shadow: 0 0 0 .2rem rgba(37,99,235,.35);
+  transform: translateY(-1px);
+}
+
+.dw-btn-outline {
+  background: transparent;
+  border: 2px solid rgba(255,255,255,.6);
+  color: #fff;
+  font-weight: 600;
+  border-radius: var(--dw-radius-sm);
+  transition: all var(--dw-transition);
+}
+.dw-btn-outline:hover {
+  background: rgba(255,255,255,.1);
+  border-color: #fff;
+  color: #fff;
+}
+
+.dw-btn-success {
+  background: var(--dw-success);
+  border-color: var(--dw-success);
+  color: #fff;
+  font-weight: 600;
+  border-radius: var(--dw-radius-sm);
+}
+.dw-btn-success:hover { filter: brightness(1.1); color: #fff; }
+
+.dw-btn-info {
+  background: var(--dw-info);
+  border-color: var(--dw-info);
+  color: #fff;
+  font-weight: 600;
+  border-radius: var(--dw-radius-sm);
+}
+.dw-btn-info:hover { filter: brightness(1.1); color: #fff; }
+
+/* ---- Hero Section ------------------------------------------ */
+.dw-hero {
+  background: linear-gradient(160deg, var(--dw-gray-900) 0%, #1e3a5f 50%, #0c4a6e 100%);
+  color: #fff;
+  position: relative;
+  overflow: hidden;
+}
+
+.dw-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 20% 50%, rgba(6,182,212,.12) 0%, transparent 60%),
+    radial-gradient(ellipse at 80% 20%, rgba(37,99,235,.15) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+.min-vh-75 { min-height: 75vh; }
+
+.dw-badge-pill {
+  background: rgba(6,182,212,.2);
+  color: var(--dw-accent);
+  border: 1px solid rgba(6,182,212,.4);
+  font-size: .8rem;
+  padding: .35em .75em;
+  border-radius: 999px;
+  font-weight: 600;
+  letter-spacing: .3px;
+}
+
+.dw-hero-title {
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  font-weight: 800;
+  line-height: 1.15;
+  color: #fff;
+}
+
+.dw-text-gradient {
+  background: linear-gradient(90deg, var(--dw-accent), #818cf8);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.dw-hero-subtitle {
+  font-size: 1.1rem;
+  color: rgba(255,255,255,.75);
+  max-width: 520px;
+}
+
+/* ---- Feature Cards ----------------------------------------- */
+.dw-feature-card {
+  background: rgba(255,255,255,.07);
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: var(--dw-radius);
+  padding: 1.25rem;
+  transition: transform var(--dw-transition), border-color var(--dw-transition);
+  backdrop-filter: blur(4px);
+}
+.dw-feature-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(6,182,212,.4);
+}
+
+.dw-feature-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--dw-radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+  margin-bottom: .75rem;
+}
+
+.dw-feature-title {
+  color: #fff;
+  font-weight: 600;
+  margin-bottom: .4rem;
+  font-size: .95rem;
+}
+
+.dw-feature-text {
+  color: rgba(255,255,255,.65);
+  font-size: .85rem;
+  margin: 0;
+}
+
+/* ---- Portals Section --------------------------------------- */
+.dw-portals-section {
+  background: #fff;
+}
+
+.dw-section-title {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--dw-gray-900);
+}
+
+.dw-portal-card {
+  border-radius: var(--dw-radius-lg);
+  border: 1px solid var(--dw-gray-200);
+  background: var(--dw-gray-50);
+  transition: transform var(--dw-transition), box-shadow var(--dw-transition);
+}
+.dw-portal-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--dw-shadow-lg);
+}
+
+.dw-portal-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.75rem;
+}
+
+.dw-portal-admin .dw-portal-icon   { background: rgba(37,99,235,.12);  color: var(--dw-primary); }
+.dw-portal-manager .dw-portal-icon { background: rgba(22,163,74,.12);   color: var(--dw-success); }
+.dw-portal-resident .dw-portal-icon{ background: rgba(8,145,178,.12);   color: var(--dw-info); }
+
+/* ---- Error Pages ------------------------------------------- */
+.dw-error-code {
+  font-size: clamp(5rem, 15vw, 10rem);
+  font-weight: 900;
+  line-height: 1;
+  background: linear-gradient(135deg, var(--dw-primary), var(--dw-accent));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin-bottom: 1rem;
+}
+
+/* ---- Footer ------------------------------------------------ */
+.dw-footer {
+  background: var(--dw-gray-900);
+  color: rgba(255,255,255,.65);
+  font-size: .875rem;
+}
+
+.dw-footer-brand {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.dw-footer-tagline {
+  font-size: .8rem;
+  color: rgba(255,255,255,.45);
+}
+
+.dw-footer-link {
+  color: rgba(255,255,255,.5);
+  font-size: 1.1rem;
+  transition: color var(--dw-transition);
+}
+.dw-footer-link:hover { color: var(--dw-accent); }
+
+/* ---- Alert refinements ------------------------------------- */
+.alert {
+  border-left-width: 4px;
+  border-radius: var(--dw-radius-sm);
+}
+
+/* ---- Utility classes --------------------------------------- */
+.dw-card {
+  background: #fff;
+  border: 1px solid var(--dw-gray-200);
+  border-radius: var(--dw-radius);
+  box-shadow: var(--dw-shadow-sm);
+}
+
+.dw-divider {
+  border: none;
+  border-top: 1px solid var(--dw-gray-200);
+  margin: 1.5rem 0;
+}
+
+/* ---- Responsive tweaks ------------------------------------- */
+@media (max-width: 575.98px) {
+  .dw-hero-title { font-size: 2rem; }
+  .dw-feature-card { padding: 1rem; }
+}

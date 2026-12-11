@@ -1,0 +1,40 @@
+# ============================================================
+# dwellora — Python dependencies
+# Python 3.11+  |  All packages pinned to pre-built wheels
+# ============================================================
+
+# --- Web framework -------------------------------------------
+Flask==3.0.3
+Werkzeug==3.0.3
+
+# --- Database ------------------------------------------------
+Flask-SQLAlchemy==3.1.1
+SQLAlchemy==2.0.36
+Flask-Migrate==4.0.7
+psycopg2-binary==2.9.13
+
+# --- Validation & serialisation ------------------------------
+pydantic==2.8.2
+pydantic-settings==2.4.0
+
+# --- Security ------------------------------------------------
+argon2-cffi==23.1.0
+Flask-Login==0.6.3
+Flask-WTF==1.2.1
+
+# --- Rate limiting -------------------------------------------
+Flask-Limiter==3.8.0
+
+# --- AI / ML (pre-built wheels only) -------------------------
+groq==0.11.0
+pandas==2.2.3
+scikit-learn==1.5.2
+numpy==2.1.3
+
+# --- Utilities -----------------------------------------------
+python-dotenv==1.0.1
+click==8.1.7
+
+# --- Testing -------------------------------------------------
+pytest==8.3.3
+pytest-flask==1.3.0
