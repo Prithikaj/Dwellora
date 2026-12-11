@@ -49,6 +49,11 @@ def create_app(config_name: str = "development") -> Flask:
     _configure_logging(app)
 
     # ------------------------------------------------------------------ #
+    # Models (must be imported before migrate so Alembic detects tables) #
+    # ------------------------------------------------------------------ #
+    _import_models()
+
+    # ------------------------------------------------------------------ #
     # Blueprints                                                           #
     # ------------------------------------------------------------------ #
     _register_blueprints(app)
@@ -102,6 +107,14 @@ def _register_blueprints(app: Flask) -> None:
 
     app.register_blueprint(main_bp)
     app.register_blueprint(health_bp)
+
+
+def _import_models() -> None:
+    """
+    Import all models so Alembic can discover every table.
+    Called once inside create_app after extensions are bound.
+    """
+    import app.models  # noqa: F401
 
 
 def _register_error_handlers(app: Flask) -> None:
