@@ -139,6 +139,7 @@ def _register_blueprints(app: Flask) -> None:
     from app.routes.manager import manager_bp
     from app.routes.resident import resident_bp
     from app.routes.inventory import inventory_bp
+    from app.routes.explorer import explorer_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(health_bp)
@@ -147,6 +148,7 @@ def _register_blueprints(app: Flask) -> None:
     app.register_blueprint(manager_bp)
     app.register_blueprint(resident_bp)
     app.register_blueprint(inventory_bp)
+    app.register_blueprint(explorer_bp)
 
 
 def _register_error_handlers(app: Flask) -> None:

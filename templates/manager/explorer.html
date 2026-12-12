@@ -1,0 +1,1014 @@
+{% extends "manager/base_manager.html" %}
+{% block title %}Smart Space Explorer{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ================================================================
+   Smart Space Explorer — component styles
+   ================================================================ */
+
+/* ---- Page chrome -------------------------------------------- */
+#explorer-root { min-height: 70vh; }
+
+/* ---- Breadcrumb -------------------------------------------- */
+.dw-explorer-breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem;
+  font-size: .85rem;
+  color: var(--dw-gray-600);
+  margin-bottom: 1.25rem;
+}
+.dw-explorer-breadcrumb .crumb {
+  color: var(--dw-primary);
+  cursor: pointer;
+  font-weight: 500;
+  padding: .15rem .4rem;
+  border-radius: .35rem;
+  transition: background var(--dw-transition);
+}
+.dw-explorer-breadcrumb .crumb:hover { background: var(--dw-primary-light); }
+.dw-explorer-breadcrumb .sep { color: var(--dw-gray-200); }
+.dw-explorer-breadcrumb .current { color: var(--dw-gray-800); font-weight: 600; }
+
+/* ---- Date range toolbar ------------------------------------ */
+.dw-date-toolbar {
+  background: #fff;
+  border: 1px solid var(--dw-gray-200);
+  border-radius: var(--dw-radius);
+  padding: .75rem 1rem;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-bottom: 1.5rem;
+  box-shadow: var(--dw-shadow-sm);
+}
+.dw-date-toolbar label {
+  font-size: .8rem;
+  font-weight: 600;
+  color: var(--dw-gray-600);
+  margin-bottom: 0;
+}
+.dw-date-toolbar input[type=date] {
+  border: 1px solid var(--dw-gray-200);
+  border-radius: var(--dw-radius-sm);
+  padding: .3rem .6rem;
+  font-size: .85rem;
+  color: var(--dw-gray-800);
+  background: var(--dw-gray-50);
+}
+.dw-date-toolbar input[type=date]:focus {
+  outline: 2px solid var(--dw-primary);
+  border-color: var(--dw-primary);
+}
+
+/* ---- Legend ------------------------------------------------ */
+.dw-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  align-items: center;
+}
+.dw-legend-item {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  font-size: .78rem;
+  color: var(--dw-gray-600);
+  font-weight: 500;
+}
+.dw-legend-dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.dot-available      { background: #16a34a; }
+.dot-occupied       { background: #2563eb; }
+.dot-reserved       { background: #d97706; }
+.dot-maintenance    { background: #9ca3af; }
+.dot-inactive       { background: #e5e7eb; border: 1px solid #d1d5db; }
+
+/* ---- Loading / empty / error states ----------------------- */
+.dw-state-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 260px;
+  color: var(--dw-gray-600);
+  gap: .75rem;
+  text-align: center;
+}
+.dw-state-box .state-icon {
+  font-size: 2.5rem;
+  opacity: .4;
+}
+.dw-spinner {
+  width: 2.5rem; height: 2.5rem;
+  border: 3px solid var(--dw-gray-200);
+  border-top-color: var(--dw-primary);
+  border-radius: 50%;
+  animation: dw-spin .7s linear infinite;
+}
+@keyframes dw-spin { to { transform: rotate(360deg); } }
+
+/* ---- Screen 1: Building cards ----------------------------- */
+.dw-building-card {
+  background: #fff;
+  border: 1px solid var(--dw-gray-200);
+  border-radius: var(--dw-radius);
+  padding: 1.25rem;
+  cursor: pointer;
+  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+  position: relative;
+  overflow: hidden;
+}
+.dw-building-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--dw-primary), var(--dw-accent));
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.dw-building-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--dw-shadow);
+  border-color: var(--dw-primary);
+}
+.dw-building-card:hover::before { opacity: 1; }
+.dw-building-card.inactive { opacity: .6; }
+.dw-building-card.inactive:hover { transform: none; }
+
+.dw-building-name {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--dw-gray-800);
+  margin-bottom: .15rem;
+}
+.dw-building-meta {
+  font-size: .78rem;
+  color: var(--dw-gray-600);
+  margin-bottom: .9rem;
+}
+
+/* Occupancy bar */
+.dw-occ-bar-wrap {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--dw-gray-100);
+  overflow: hidden;
+  margin-bottom: .4rem;
+}
+.dw-occ-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--dw-primary), var(--dw-accent));
+  transition: width .6s ease;
+}
+.dw-occ-bar.high   { background: linear-gradient(90deg, #dc2626, #f97316); }
+.dw-occ-bar.medium { background: linear-gradient(90deg, #d97706, #facc15); }
+
+.dw-stat-row {
+  display: flex;
+  gap: .5rem;
+  flex-wrap: wrap;
+  margin-top: .75rem;
+}
+.dw-stat-chip {
+  font-size: .73rem;
+  font-weight: 600;
+  padding: .2rem .55rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.chip-available    { background: #dcfce7; color: #15803d; }
+.chip-occupied     { background: #dbeafe; color: #1d4ed8; }
+.chip-reserved     { background: #fef3c7; color: #b45309; }
+.chip-maintenance  { background: #f3f4f6; color: #6b7280; }
+.chip-inactive     { background: #fee2e2; color: #b91c1c; }
+
+/* ---- Screen 2: Floor list --------------------------------- */
+.dw-floor-row {
+  background: #fff;
+  border: 1px solid var(--dw-gray-200);
+  border-radius: var(--dw-radius);
+  padding: 1rem 1.25rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+  margin-bottom: .6rem;
+}
+.dw-floor-row:hover {
+  transform: translateX(4px);
+  box-shadow: var(--dw-shadow-sm);
+  border-color: var(--dw-primary);
+}
+.dw-floor-badge {
+  width: 44px; height: 44px;
+  border-radius: var(--dw-radius-sm);
+  background: var(--dw-primary-light);
+  color: var(--dw-primary);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1rem; font-weight: 800;
+  flex-shrink: 0;
+}
+.dw-floor-name  { font-weight: 600; font-size: .9rem; color: var(--dw-gray-800); }
+.dw-floor-sub   { font-size: .77rem; color: var(--dw-gray-600); }
+.dw-floor-occ-bar-wrap {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--dw-gray-100);
+  overflow: hidden;
+  min-width: 60px;
+}
+.dw-floor-occ-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--dw-primary), var(--dw-accent));
+}
+.dw-floor-pct {
+  font-size: .78rem;
+  font-weight: 700;
+  color: var(--dw-primary);
+  min-width: 36px;
+  text-align: right;
+}
+
+/* ---- Screen 3: Room grid ---------------------------------- */
+.dw-room-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 1rem;
+}
+.dw-room-card {
+  background: #fff;
+  border: 2px solid var(--dw-gray-200);
+  border-radius: var(--dw-radius);
+  padding: 1rem;
+  cursor: pointer;
+  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+  position: relative;
+}
+.dw-room-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--dw-shadow);
+  border-color: var(--dw-primary);
+}
+.dw-room-card.full    { border-color: #fca5a5; }
+.dw-room-card.maint   { border-color: #d1d5db; opacity: .7; cursor: default; }
+.dw-room-card.inactive { border-color: #fca5a5; opacity: .6; cursor: default; }
+
+.dw-room-number {
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--dw-gray-800);
+}
+.dw-room-type {
+  font-size: .73rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  color: var(--dw-gray-600);
+  margin-bottom: .5rem;
+}
+.dw-room-beds {
+  display: flex;
+  gap: .3rem;
+  flex-wrap: wrap;
+  margin: .5rem 0;
+}
+.dw-mini-bed {
+  width: 20px; height: 20px;
+  border-radius: .25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: .6rem;
+}
+.bed-avail { background: #dcfce7; }
+.bed-occ   { background: #dbeafe; }
+.bed-rsv   { background: #fef3c7; }
+.bed-maint { background: #f3f4f6; }
+
+.dw-room-amenities {
+  margin-top: .5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+}
+.dw-amenity-tag {
+  background: var(--dw-gray-100);
+  color: var(--dw-gray-600);
+  font-size: .65rem;
+  font-weight: 600;
+  padding: .15rem .45rem;
+  border-radius: 999px;
+  text-transform: capitalize;
+}
+
+/* Room status overlay badge */
+.dw-room-status-badge {
+  position: absolute;
+  top: .5rem; right: .5rem;
+  font-size: .65rem;
+  font-weight: 700;
+  padding: .15rem .45rem;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: .3px;
+}
+.rsb-active      { background: #dcfce7; color: #15803d; }
+.rsb-maintenance { background: #f3f4f6; color: #6b7280; }
+.rsb-inactive    { background: #fee2e2; color: #b91c1c; }
+
+/* ---- Screen 4: Bed detail --------------------------------- */
+.dw-bed-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 1rem;
+}
+.dw-bed-card {
+  background: #fff;
+  border: 2px solid var(--dw-gray-200);
+  border-radius: var(--dw-radius);
+  padding: 1rem .9rem;
+  text-align: center;
+  transition: transform 150ms ease, box-shadow 150ms ease;
+  position: relative;
+}
+.dw-bed-card.bed-status-available {
+  border-color: #86efac;
+  background: #f0fdf4;
+}
+.dw-bed-card.bed-status-available:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(22,163,74,.2);
+}
+.dw-bed-card.bed-status-occupied  {
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+.dw-bed-card.bed-status-reserved  {
+  border-color: #fcd34d;
+  background: #fffbeb;
+}
+.dw-bed-card.bed-status-under_maintenance {
+  border-color: #d1d5db;
+  background: #f9fafb;
+  opacity: .75;
+}
+
+.dw-bed-icon {
+  font-size: 2rem;
+  margin-bottom: .4rem;
+}
+.dw-bed-number {
+  font-size: .95rem;
+  font-weight: 700;
+  color: var(--dw-gray-800);
+}
+.dw-bed-status-label {
+  font-size: .72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  margin-top: .2rem;
+}
+.sl-available   { color: #15803d; }
+.sl-occupied    { color: #1d4ed8; }
+.sl-reserved    { color: #b45309; }
+.sl-maintenance { color: #6b7280; }
+
+.dw-bed-alloc-badge {
+  margin-top: .4rem;
+  font-size: .68rem;
+  color: var(--dw-gray-600);
+}
+
+/* Allocate button on available bed card */
+.dw-btn-allocate {
+  margin-top: .6rem;
+  font-size: .72rem;
+  font-weight: 600;
+  padding: .25rem .65rem;
+  border-radius: 999px;
+  background: var(--dw-primary);
+  color: #fff;
+  border: none;
+  cursor: pointer;
+  transition: background 150ms ease, transform 150ms ease;
+}
+.dw-btn-allocate:hover {
+  background: var(--dw-primary-dark);
+  transform: scale(1.05);
+}
+
+/* ---- Room detail sidebar panel ---------------------------- */
+.dw-room-info-panel {
+  background: #fff;
+  border: 1px solid var(--dw-gray-200);
+  border-radius: var(--dw-radius);
+  padding: 1.25rem;
+  margin-bottom: 1.25rem;
+  box-shadow: var(--dw-shadow-sm);
+}
+
+/* ---- Tooltip on hover (native title is fine, but we enhance) */
+[data-dw-tip] { position: relative; }
+
+/* ---- SVG floor map (decorative occupancy arc) ------------- */
+.dw-arc-svg { overflow: visible; }
+
+</style>
+{% endblock %}
+
+{% block manager_content %}
+<div id="explorer-root">
+
+  <!-- Page header -->
+  <div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+    <div>
+      <h4 class="fw-bold mb-0"><i class="bi bi-map text-primary me-2"></i>Smart Space Explorer</h4>
+      <p class="text-muted small mb-0">Drill down from building → floor → room → bed with live occupancy data.</p>
+    </div>
+    <!-- Legend -->
+    <div class="dw-legend">
+      <span class="dw-legend-item"><span class="dw-legend-dot dot-available"></span>Available</span>
+      <span class="dw-legend-item"><span class="dw-legend-dot dot-occupied"></span>Occupied</span>
+      <span class="dw-legend-item"><span class="dw-legend-dot dot-reserved"></span>Reserved</span>
+      <span class="dw-legend-item"><span class="dw-legend-dot dot-maintenance"></span>Maintenance</span>
+      <span class="dw-legend-item"><span class="dw-legend-dot dot-inactive"></span>Inactive</span>
+    </div>
+  </div>
+
+  <!-- Date-range toolbar -->
+  <div class="dw-date-toolbar">
+    <i class="bi bi-calendar-range text-primary"></i>
+    <span class="fw-semibold small text-muted">Check availability for:</span>
+    <div class="d-flex align-items-center gap-2">
+      <label for="ci-date">From</label>
+      <input type="date" id="ci-date" />
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      <label for="co-date">To</label>
+      <input type="date" id="co-date" />
+    </div>
+    <button class="btn btn-sm btn-primary" id="btn-apply-dates">
+      <i class="bi bi-search me-1"></i>Apply
+    </button>
+    <button class="btn btn-sm btn-outline-secondary" id="btn-clear-dates">
+      <i class="bi bi-x me-1"></i>Clear
+    </button>
+    <span class="ms-auto text-muted small" id="date-range-label"></span>
+  </div>
+
+  <!-- Breadcrumb -->
+  <nav class="dw-explorer-breadcrumb" id="breadcrumb" aria-label="Explorer navigation">
+    <span class="crumb" id="bc-buildings" onclick="DWExplorer.goBuildings()">
+      <i class="bi bi-buildings me-1"></i>All Buildings
+    </span>
+  </nav>
+
+  <!-- Dynamic content area -->
+  <div id="explorer-content"></div>
+
+</div><!-- /explorer-root -->
+{% endblock %}
+
+{% block extra_js %}
+<script>
+/* ================================================================
+   Smart Space Explorer — vanilla JS SPA
+   State machine: buildings → floors → rooms → beds
+   All data fetched from /api/explorer/* endpoints.
+   ================================================================ */
+
+const DWExplorer = (() => {
+  /* ---- State ------------------------------------------------- */
+  let _screen   = "buildings";   // buildings | floors | rooms | beds
+  let _buildingId = null;
+  let _floorId    = null;
+  let _roomId     = null;
+  let _checkIn    = null;
+  let _checkOut   = null;
+
+  const content   = document.getElementById("explorer-content");
+  const breadcrumb = document.getElementById("breadcrumb");
+
+  /* ---- Date toolbar ----------------------------------------- */
+  const ciInput  = document.getElementById("ci-date");
+  const coInput  = document.getElementById("co-date");
+  const dateLabel = document.getElementById("date-range-label");
+
+  document.getElementById("btn-apply-dates").addEventListener("click", () => {
+    _checkIn  = ciInput.value  || null;
+    _checkOut = coInput.value  || null;
+    _updateDateLabel();
+    _reload();
+  });
+  document.getElementById("btn-clear-dates").addEventListener("click", () => {
+    ciInput.value = coInput.value = "";
+    _checkIn = _checkOut = null;
+    _updateDateLabel();
+    _reload();
+  });
+
+  function _updateDateLabel() {
+    if (_checkIn || _checkOut) {
+      dateLabel.textContent = `Showing availability: ${_checkIn || "open"} → ${_checkOut || "open"}`;
+    } else {
+      dateLabel.textContent = "Showing current status";
+    }
+  }
+
+  function _reload() {
+    if (_screen === "buildings") goBuildings();
+    else if (_screen === "floors")  goFloors(_buildingId);
+    else if (_screen === "rooms")   goRooms(_floorId);
+    else if (_screen === "beds")    goBeds(_roomId);
+  }
+
+  /* ---- URL helpers ------------------------------------------ */
+  function _dateQS() {
+    const p = new URLSearchParams();
+    if (_checkIn)  p.set("check_in",  _checkIn);
+    if (_checkOut) p.set("check_out", _checkOut);
+    return p.toString() ? "?" + p.toString() : "";
+  }
+
+  /* ---- Fetch helper ----------------------------------------- */
+  async function _fetch(url) {
+    const r = await fetch(url, { headers: { "X-Requested-With": "XMLHttpRequest" } });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      throw new Error(j.error || `HTTP ${r.status}`);
+    }
+    return r.json();
+  }
+
+  /* ---- Render helpers --------------------------------------- */
+  function _loading() {
+    content.innerHTML = `
+      <div class="dw-state-box">
+        <div class="dw-spinner"></div>
+        <span class="small text-muted">Loading…</span>
+      </div>`;
+  }
+
+  function _empty(msg = "Nothing here yet.") {
+    content.innerHTML = `
+      <div class="dw-state-box">
+        <i class="bi bi-inbox state-icon"></i>
+        <span class="fw-semibold">${msg}</span>
+      </div>`;
+  }
+
+  function _error(msg) {
+    content.innerHTML = `
+      <div class="dw-state-box text-danger">
+        <i class="bi bi-exclamation-triangle-fill state-icon"></i>
+        <span class="fw-semibold">${_esc(msg)}</span>
+        <button class="btn btn-sm btn-outline-danger mt-1" onclick="DWExplorer.goBuildings()">
+          <i class="bi bi-arrow-left me-1"></i>Back to buildings
+        </button>
+      </div>`;
+  }
+
+  function _esc(s) {
+    return String(s)
+      .replace(/&/g,"&amp;").replace(/</g,"&lt;")
+      .replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  }
+
+  /* ---- Occupancy bar SVG arc -------------------------------- */
+  function _arcSVG(pct, size = 44) {
+    const r = (size / 2) - 4;
+    const cx = size / 2, cy = size / 2;
+    const angle = pct / 100 * 2 * Math.PI - Math.PI / 2;
+    const ex = cx + r * Math.cos(angle);
+    const ey = cy + r * Math.sin(angle);
+    const large = pct > 50 ? 1 : 0;
+    const col = pct >= 90 ? "#dc2626" : pct >= 60 ? "#d97706" : "#2563eb";
+    return `<svg width="${size}" height="${size}" class="dw-arc-svg">
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="4"/>
+      ${pct > 0 ? `<path d="M${cx},${cy-r} A${r},${r} 0 ${large},1 ${ex.toFixed(1)},${ey.toFixed(1)}"
+        fill="none" stroke="${col}" stroke-width="4" stroke-linecap="round"/>` : ""}
+      <text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="10" font-weight="700" fill="${col}">${pct}%</text>
+    </svg>`;
+  }
+
+  /* ---- Bed mini icons for room cards ----------------------- */
+  function _bedIcons(room) {
+    const avail = room.available;
+    const occ   = room.occupied;
+    const rsv   = room.reserved;
+    const maint = room.under_maintenance;
+    let html = "";
+    for (let i = 0; i < occ;   i++) html += `<span class="dw-mini-bed bed-occ"   title="Occupied"><i class="bi bi-person-fill" style="font-size:.55rem"></i></span>`;
+    for (let i = 0; i < rsv;   i++) html += `<span class="dw-mini-bed bed-rsv"   title="Reserved"><i class="bi bi-bookmark-fill" style="font-size:.55rem"></i></span>`;
+    for (let i = 0; i < maint; i++) html += `<span class="dw-mini-bed bed-maint" title="Maintenance"><i class="bi bi-tools" style="font-size:.55rem"></i></span>`;
+    for (let i = 0; i < avail; i++) html += `<span class="dw-mini-bed bed-avail" title="Available"><i class="bi bi-check2" style="font-size:.55rem"></i></span>`;
+    return html || `<span class="text-muted small">No beds</span>`;
+  }
+
+  /* ---- Breadcrumb update ------------------------------------ */
+  function _buildBreadcrumb(parts) {
+    // parts = [{label, onclick}]
+    let html = `<span class="crumb" onclick="DWExplorer.goBuildings()"><i class="bi bi-buildings me-1"></i>All Buildings</span>`;
+    parts.forEach((p, i) => {
+      html += `<span class="sep"><i class="bi bi-chevron-right" style="font-size:.7rem"></i></span>`;
+      if (i === parts.length - 1) {
+        html += `<span class="current">${_esc(p.label)}</span>`;
+      } else {
+        html += `<span class="crumb" onclick="${p.onclick}">${_esc(p.label)}</span>`;
+      }
+    });
+    breadcrumb.innerHTML = html;
+  }
+
+  /* ================================================================
+     Screen 1 — Building overview
+     ================================================================ */
+  async function goBuildings() {
+    _screen = "buildings"; _buildingId = null; _floorId = null; _roomId = null;
+    breadcrumb.innerHTML = `<span class="current"><i class="bi bi-buildings me-1"></i>All Buildings</span>`;
+    _loading();
+    try {
+      const data = await _fetch(`/api/explorer/buildings${_dateQS()}`);
+      const buildings = data.buildings;
+      if (!buildings.length) { _empty("No buildings configured yet."); return; }
+
+      let html = `<div class="row g-3">`;
+      for (const b of buildings) {
+        const pct = b.occupancy_pct;
+        const barClass = pct >= 90 ? "high" : pct >= 60 ? "medium" : "";
+        const inactive = !b.is_active;
+        html += `
+        <div class="col-sm-6 col-xl-4">
+          <div class="dw-building-card ${inactive ? "inactive" : ""}"
+               onclick="${inactive ? "" : `DWExplorer.goFloors(${b.id})`}"
+               role="button" tabindex="0"
+               aria-label="Open ${_esc(b.building_name)}"
+               onkeydown="if(event.key==='Enter')DWExplorer.goFloors(${b.id})">
+
+            <div class="d-flex align-items-start justify-content-between mb-1">
+              <div>
+                <div class="dw-building-name">${_esc(b.building_name)}</div>
+                <div class="dw-building-meta">
+                  ${b.address ? `<i class="bi bi-geo-alt me-1"></i>${_esc(b.address)}` : ""}
+                  ${b.worksite ? ` &bull; ${_esc(b.worksite)}` : ""}
+                </div>
+              </div>
+              ${_arcSVG(pct)}
+            </div>
+
+            <div class="dw-occ-bar-wrap"><div class="dw-occ-bar ${barClass}" style="width:${pct}%"></div></div>
+            <div class="d-flex justify-content-between" style="font-size:.73rem;color:var(--dw-gray-600)">
+              <span>${b.floor_count} floors &bull; ${b.room_count} rooms</span>
+              <span>${b.total} beds total</span>
+            </div>
+
+            <div class="dw-stat-row">
+              <span class="dw-stat-chip chip-available"><i class="bi bi-check-circle me-1"></i>${b.available} available</span>
+              <span class="dw-stat-chip chip-occupied"><i class="bi bi-person-fill me-1"></i>${b.occupied} occupied</span>
+              ${b.reserved ? `<span class="dw-stat-chip chip-reserved"><i class="bi bi-bookmark me-1"></i>${b.reserved} reserved</span>` : ""}
+              ${b.under_maintenance ? `<span class="dw-stat-chip chip-maintenance"><i class="bi bi-tools me-1"></i>${b.under_maintenance} maint.</span>` : ""}
+              ${inactive ? `<span class="dw-stat-chip chip-inactive"><i class="bi bi-slash-circle me-1"></i>Inactive</span>` : ""}
+            </div>
+
+            <div class="text-end mt-2" style="font-size:.75rem;color:var(--dw-gray-600)">
+              ${inactive ? "" : `<span class="text-primary fw-semibold">Explore floors <i class="bi bi-chevron-right"></i></span>`}
+            </div>
+          </div>
+        </div>`;
+      }
+      html += `</div>`;
+      content.innerHTML = html;
+    } catch(e) { _error(e.message); }
+  }
+
+  /* ================================================================
+     Screen 2 — Floor explorer
+     ================================================================ */
+  async function goFloors(buildingId) {
+    _screen = "floors"; _buildingId = buildingId; _floorId = null; _roomId = null;
+    _loading();
+    try {
+      const data = await _fetch(`/api/explorer/buildings/${buildingId}${_dateQS()}`);
+      const { building, floors } = data;
+      _buildBreadcrumb([{ label: building.building_name }]);
+
+      if (!floors.length) { _empty("No floors configured for this building."); return; }
+
+      let html = `
+        <div class="dw-room-info-panel mb-3">
+          <div class="d-flex align-items-center gap-3 flex-wrap">
+            <div>
+              <div class="fw-bold fs-5">${_esc(building.building_name)}</div>
+              <div class="text-muted small">
+                ${building.address ? `<i class="bi bi-geo-alt me-1"></i>${_esc(building.address)}` : ""}
+                ${building.worksite ? ` &bull; Worksite: ${_esc(building.worksite)}` : ""}
+              </div>
+            </div>
+            <div class="ms-auto">
+              <span class="badge ${building.is_active ? "bg-success-subtle text-success border border-success-subtle" : "bg-danger-subtle text-danger border border-danger-subtle"}">
+                ${building.is_active ? "Active" : "Inactive"}
+              </span>
+              &nbsp;
+              <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">
+                Gender: ${building.gender_policy}
+              </span>
+            </div>
+          </div>
+        </div>`;
+
+      html += `<div class="mb-2 fw-semibold text-muted small"><i class="bi bi-layers me-1"></i>${floors.length} floor${floors.length !== 1 ? "s" : ""} — click a floor to explore rooms</div>`;
+
+      for (const f of floors) {
+        const floorLabel = f.floor_name || `Floor ${f.floor_number}`;
+        html += `
+        <div class="dw-floor-row" onclick="DWExplorer.goRooms(${f.id})"
+             role="button" tabindex="0"
+             onkeydown="if(event.key==='Enter')DWExplorer.goRooms(${f.id})"
+             aria-label="${_esc(floorLabel)}">
+          <div class="dw-floor-badge">${f.floor_number >= 0 ? f.floor_number : "B"}</div>
+          <div class="flex-grow-1">
+            <div class="dw-floor-name">${_esc(floorLabel)}</div>
+            <div class="dw-floor-sub">${f.room_count} rooms &bull; ${f.total} beds</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:.5rem;min-width:140px">
+            <div class="dw-floor-occ-bar-wrap">
+              <div class="dw-floor-occ-bar" style="width:${f.occupancy_pct}%"></div>
+            </div>
+            <span class="dw-floor-pct">${f.occupancy_pct}%</span>
+          </div>
+          <div class="dw-stat-row" style="margin:0">
+            <span class="dw-stat-chip chip-available">${f.available} free</span>
+            <span class="dw-stat-chip chip-occupied">${f.occupied} occ.</span>
+          </div>
+          <i class="bi bi-chevron-right text-muted ms-2"></i>
+        </div>`;
+      }
+
+      content.innerHTML = html;
+    } catch(e) { _error(e.message); }
+  }
+
+  /* ================================================================
+     Screen 3 — Room explorer
+     ================================================================ */
+  async function goRooms(floorId) {
+    _screen = "rooms"; _floorId = floorId; _roomId = null;
+    _loading();
+    try {
+      const data = await _fetch(`/api/explorer/floors/${floorId}${_dateQS()}`);
+      const { building, floor, rooms } = data;
+      const floorLabel = floor.floor_name || `Floor ${floor.floor_number}`;
+
+      _buildBreadcrumb([
+        { label: building.building_name, onclick: `DWExplorer.goFloors(${building.id})` },
+        { label: floorLabel },
+      ]);
+
+      if (!rooms.length) { _empty("No rooms on this floor yet."); return; }
+
+      let html = `
+        <div class="dw-room-info-panel">
+          <div class="fw-bold mb-1">${_esc(floorLabel)} — ${_esc(building.building_name)}</div>
+          <div class="text-muted small">${rooms.length} room${rooms.length !== 1 ? "s" : ""} &bull; click a room to see individual beds</div>
+        </div>
+        <div class="dw-room-grid">`;
+
+      for (const r of rooms) {
+        const isMaint    = r.status === "maintenance";
+        const isInactive = r.status === "inactive";
+        const cardCls    = r.available === 0 && r.total > 0 ? "full" : isMaint ? "maint" : isInactive ? "inactive" : "";
+        const statusBadgeCls = isMaint ? "rsb-maintenance" : isInactive ? "rsb-inactive" : "rsb-active";
+        const statusLabel    = isMaint ? "Maint." : isInactive ? "Inactive" : "Active";
+        const clickable      = !isMaint && !isInactive;
+
+        html += `
+        <div class="dw-room-card ${cardCls}"
+             ${clickable ? `onclick="DWExplorer.goBeds(${r.id})"` : ""}
+             role="${clickable ? "button" : "presentation"}"
+             tabindex="${clickable ? "0" : "-1"}"
+             ${clickable ? `onkeydown="if(event.key==='Enter')DWExplorer.goBeds(${r.id})"` : ""}
+             aria-label="Room ${_esc(r.room_number)}">
+
+          <span class="dw-room-status-badge ${statusBadgeCls}">${statusLabel}</span>
+
+          <div class="dw-room-number">${_esc(r.room_number)}</div>
+          <div class="dw-room-type">${_esc(r.room_type)}</div>
+
+          <div style="font-size:.75rem;color:var(--dw-gray-600);margin-bottom:.35rem">
+            Capacity ${r.capacity} &bull; ${r.gender_eligibility}
+          </div>
+
+          <div class="dw-room-beds">${_bedIcons(r)}</div>
+
+          <div style="font-size:.73rem;color:var(--dw-gray-600);margin-top:.3rem">
+            <span class="text-success fw-semibold">${r.available} free</span>
+            &bull; ${r.occupied} occ.
+            ${r.reserved ? ` &bull; ${r.reserved} rsv.` : ""}
+          </div>
+
+          ${r.amenities.length ? `
+          <div class="dw-room-amenities">
+            ${r.amenities.slice(0,3).map(a=>`<span class="dw-amenity-tag">${_esc(a)}</span>`).join("")}
+            ${r.amenities.length > 3 ? `<span class="dw-amenity-tag">+${r.amenities.length-3}</span>` : ""}
+          </div>` : ""}
+
+          <div style="font-size:.7rem;color:var(--dw-gray-600);margin-top:.45rem">
+            <i class="bi bi-currency-dollar"></i>${_esc(r.monthly_rent)}/mo
+          </div>
+        </div>`;
+      }
+
+      html += `</div>`;
+      content.innerHTML = html;
+    } catch(e) { _error(e.message); }
+  }
+
+  /* ================================================================
+     Screen 4 — Bed detail panel
+     ================================================================ */
+  async function goBeds(roomId) {
+    _screen = "beds"; _roomId = roomId;
+    _loading();
+    try {
+      const data = await _fetch(`/api/explorer/rooms/${roomId}${_dateQS()}`);
+      const { building, floor, room, beds, summary } = data;
+      const floorLabel = floor.floor_name || `Floor ${floor.floor_number}`;
+
+      _buildBreadcrumb([
+        { label: building.building_name, onclick: `DWExplorer.goFloors(${building.id})` },
+        { label: floorLabel,             onclick: `DWExplorer.goRooms(${floor.id})` },
+        { label: `Room ${room.room_number}` },
+      ]);
+
+      const bedIconMap = {
+        available:        { icon: "bi-moon-stars",     cls: "sl-available",   label: "Available" },
+        occupied:         { icon: "bi-person-fill",    cls: "sl-occupied",    label: "Occupied"  },
+        reserved:         { icon: "bi-bookmark-fill",  cls: "sl-reserved",    label: "Reserved"  },
+        under_maintenance:{ icon: "bi-tools",          cls: "sl-maintenance", label: "Maintenance"},
+      };
+
+      let bedsHtml = "";
+      for (const bed of beds) {
+        const info   = bedIconMap[bed.status] || bedIconMap["available"];
+        const allocInfo = bed.allocation
+          ? `<div class="dw-bed-alloc-badge">
+               <i class="bi bi-calendar2-check me-1"></i>${bed.allocation.check_in_date}
+               ${bed.allocation.check_out_date ? " → " + bed.allocation.check_out_date : " (open)"}
+             </div>`
+          : "";
+        const allocBtn = bed.is_available
+          ? `<button class="dw-btn-allocate" onclick="DWExplorer.beginAllocate(${bed.id},'${_esc(bed.bed_number)}')">
+               <i class="bi bi-plus-circle me-1"></i>Allocate
+             </button>`
+          : "";
+
+        bedsHtml += `
+        <div class="dw-bed-card bed-status-${_esc(bed.status)}">
+          <div class="dw-bed-icon text-${bed.status === "available" ? "success" : bed.status === "occupied" ? "primary" : bed.status === "reserved" ? "warning" : "secondary"}">
+            <i class="bi ${info.icon}"></i>
+          </div>
+          <div class="dw-bed-number">Bed ${_esc(bed.bed_number)}</div>
+          <div class="dw-bed-status-label ${info.cls}">${info.label}</div>
+          ${allocInfo}
+          ${allocBtn}
+        </div>`;
+      }
+
+      if (!beds.length) {
+        bedsHtml = `<div class="dw-state-box"><i class="bi bi-inbox state-icon"></i><span>No beds in this room.</span></div>`;
+      }
+
+      const amenitiesHtml = room.amenities.length
+        ? room.amenities.map(a => `<span class="dw-amenity-tag" style="font-size:.8rem;padding:.25rem .6rem">${_esc(a)}</span>`).join("")
+        : "<span class='text-muted small'>None listed</span>";
+
+      let html = `
+        <!-- Room info panel -->
+        <div class="dw-room-info-panel">
+          <div class="row gy-2 align-items-start">
+            <div class="col-md-7">
+              <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="fw-bold fs-5">Room ${_esc(room.room_number)}</span>
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle text-capitalize">${_esc(room.room_type)}</span>
+                <span class="badge ${room.status === "active" ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary-subtle text-secondary border border-secondary-subtle"}">${_esc(room.status)}</span>
+              </div>
+              <div class="text-muted small mb-2">${_esc(building.building_name)} &bull; ${_esc(floorLabel)}</div>
+              <div class="d-flex flex-wrap gap-2 mb-2">
+                <span style="font-size:.8rem"><i class="bi bi-people me-1 text-muted"></i>Capacity <strong>${room.capacity}</strong></span>
+                <span style="font-size:.8rem"><i class="bi bi-gender-ambiguous me-1 text-muted"></i><strong class="text-capitalize">${_esc(room.gender_eligibility)}</strong></span>
+                <span style="font-size:.8rem"><i class="bi bi-currency-dollar text-muted"></i><strong>${_esc(room.monthly_rent)}</strong>/mo</span>
+              </div>
+              <div class="d-flex flex-wrap gap-1">${amenitiesHtml}</div>
+              ${room.description ? `<div class="text-muted small mt-2">${_esc(room.description)}</div>` : ""}
+            </div>
+            <div class="col-md-5">
+              <div class="d-flex flex-wrap gap-2 justify-content-md-end">
+                <div class="text-center px-2">
+                  <div class="fw-bold fs-4 text-success">${summary.available}</div>
+                  <div class="text-muted" style="font-size:.73rem">Available</div>
+                </div>
+                <div class="text-center px-2">
+                  <div class="fw-bold fs-4 text-primary">${summary.occupied}</div>
+                  <div class="text-muted" style="font-size:.73rem">Occupied</div>
+                </div>
+                <div class="text-center px-2">
+                  <div class="fw-bold fs-4 text-warning">${summary.reserved}</div>
+                  <div class="text-muted" style="font-size:.73rem">Reserved</div>
+                </div>
+                <div class="text-center px-2">
+                  <div class="fw-bold fs-4 text-secondary">${summary.under_maintenance}</div>
+                  <div class="text-muted" style="font-size:.73rem">Maint.</div>
+                </div>
+              </div>
+              <!-- Mini occupancy bar -->
+              <div class="mt-2">
+                <div class="d-flex justify-content-between" style="font-size:.73rem;color:var(--dw-gray-600)">
+                  <span>Occupancy</span><span>${summary.occupancy_pct}%</span>
+                </div>
+                <div class="dw-occ-bar-wrap mt-1"><div class="dw-occ-bar ${summary.occupancy_pct>=90?"high":summary.occupancy_pct>=60?"medium":""}" style="width:${summary.occupancy_pct}%"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bed grid -->
+        <div class="mb-2 fw-semibold text-muted small">
+          <i class="bi bi-grid-3x2-gap me-1"></i>${beds.length} bed${beds.length !== 1 ? "s" : ""}
+        </div>
+        <div class="dw-bed-grid">${bedsHtml}</div>`;
+
+      content.innerHTML = html;
+    } catch(e) { _error(e.message); }
+  }
+
+  /* ================================================================
+     Allocate action — placeholder, links to inventory API
+     ================================================================ */
+  function beginAllocate(bedId, bedNumber) {
+    // Surface a simple confirmation modal; full allocation
+    // form is built in the Allocations phase.
+    const modal = new bootstrap.Modal(document.getElementById("allocate-modal") || _buildAllocateModal());
+    document.getElementById("alloc-bed-label").textContent = `Bed ${bedNumber} (ID ${bedId})`;
+    document.getElementById("alloc-bed-id-hidden").value   = bedId;
+    modal.show();
+  }
+
+  function _buildAllocateModal() {
+    const div = document.createElement("div");
+    div.id = "allocate-modal";
+    div.className = "modal fade";
+    div.setAttribute("tabindex", "-1");
+    div.innerHTML = `
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header border-0 pb-0">
+            <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle-fill text-primary me-2"></i>Begin Allocation</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body pt-2">
+            <p class="text-muted small">You are about to begin an allocation for:</p>
+            <div class="alert alert-primary py-2"><strong id="alloc-bed-label"></strong></div>
+            <input type="hidden" id="alloc-bed-id-hidden" />
+            <p class="small text-muted mb-0">Full allocation form is part of the Allocations module. This action will navigate there.</p>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="DWExplorer._confirmAllocate()">
+              <i class="bi bi-arrow-right me-1"></i>Go to Allocations
+            </button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(div);
+    return div;
+  }
+
+  function _confirmAllocate() {
+    const bedId = document.getElementById("alloc-bed-id-hidden").value;
+    // Navigate to allocations module with bed pre-selected
+    window.location.href = `/manager/dashboard?allocate_bed=${bedId}`;
+  }
+
+  /* ---- Public API ------------------------------------------- */
+  return { goBuildings, goFloors, goRooms, goBeds, beginAllocate, _confirmAllocate };
+})();
+
+/* ---- Boot -------------------------------------------------- */
+document.addEventListener("DOMContentLoaded", () => {
+  DWExplorer.goBuildings();
+});
+</script>
+{% endblock %}

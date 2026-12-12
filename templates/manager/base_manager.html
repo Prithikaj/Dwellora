@@ -29,13 +29,19 @@
         </a>
       </li>
       <li class="nav-item">
-        <a href="#" class="dw-sidebar-link text-muted" title="Coming in Phase 4">
+        <a href="{{ url_for('explorer.explorer_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'explorer.explorer_page' %}active{% endif %}">
+          <i class="bi bi-map"></i> Space Explorer
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="#" class="dw-sidebar-link text-muted" title="Coming soon">
           <i class="bi bi-house-door"></i> Allocations
           <span class="badge bg-secondary ms-auto" style="font-size:.6rem;">Soon</span>
         </a>
       </li>
       <li class="nav-item">
-        <a href="#" class="dw-sidebar-link text-muted" title="Coming in Phase 5">
+        <a href="#" class="dw-sidebar-link text-muted" title="Coming soon">
           <i class="bi bi-tools"></i> Maintenance
           <span class="badge bg-secondary ms-auto" style="font-size:.6rem;">Soon</span>
         </a>
