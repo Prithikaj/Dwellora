@@ -116,10 +116,17 @@
 <script>
 const STMT_ID = {{ stmt.id }};
 async function apiPost(url, body={}) {
-  const r = await fetch(url, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-  return {ok:r.ok, data:await r.json()};
+  const r = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  return { ok: r.ok, data: await r.json() };
 }
-function showErr(msg){ const el=document.getElementById("stmt-err"); el.textContent=msg; el.classList.remove("d-none"); }
+function showErr(msg) {
+  const el = document.getElementById("stmt-err");
+  el.textContent = msg; el.classList.remove("d-none");
+}
 
 document.getElementById("btn-issue")?.addEventListener("click", async () => {
   const {ok,data} = await apiPost(`/api/billing/statements/${STMT_ID}/issue`);

@@ -140,8 +140,14 @@ document.getElementById("btn-submit").addEventListener("click", async () => {
 
   const roomId = document.getElementById("room-id")?.value;
   const desc   = document.getElementById("f-description").value.trim();
-  if (!roomId) { errBox.textContent = "No room allocated."; errBox.classList.remove("d-none"); return; }
-  if (desc.length < 10) { errBox.textContent = "Description must be at least 10 characters."; errBox.classList.remove("d-none"); return; }
+  if (!roomId) {
+    errBox.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-2"></i>You need an active room allocation to raise a maintenance request. Contact your manager.`;
+    errBox.classList.remove("d-none"); return;
+  }
+  if (desc.length < 10) {
+    errBox.textContent = "Please describe the issue in at least 10 characters.";
+    errBox.classList.remove("d-none"); return;
+  }
 
   const body = {
     room_id:     parseInt(roomId),
@@ -151,25 +157,37 @@ document.getElementById("btn-submit").addEventListener("click", async () => {
     image_path:  uploadedImagePath,
   };
   const btn = document.getElementById("btn-submit");
+  const orig = btn.innerHTML;
   btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Submitting...';
   try {
     const r = await fetch("/api/maintenance", {
-      method:"POST", headers:{"Content-Type":"application/json"},
+      method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
     const data = await r.json();
     if (r.ok) {
-      sucBox.textContent = `Request #${data.id} submitted successfully. We'll assign a technician shortly.`;
+      sucBox.innerHTML = `<i class="bi bi-check-circle-fill me-2"></i>
+        Request <strong>#${data.id}</strong> submitted! A technician will be assigned shortly.
+        <a href="/resident/maintenance" class="alert-link ms-2">View all requests &rarr;</a>`;
       sucBox.classList.remove("d-none");
-      document.getElementById("raise-form").querySelectorAll("input,textarea,select").forEach(el => el.value = "");
+      document.getElementById("f-description").value = "";
+      document.getElementById("f-image").value = "";
       uploadedImagePath = null;
       document.getElementById("image-preview").innerHTML = "";
+      document.getElementById("ai-result").classList.add("d-none");
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
-      errBox.textContent = data.error || "Submission failed.";
+      errBox.textContent = data.error || "Submission failed. Please try again.";
       errBox.classList.remove("d-none");
     }
-  } catch { errBox.textContent = "Network error."; errBox.classList.remove("d-none"); }
-  finally { btn.disabled = false; }
+  } catch {
+    errBox.textContent = "Network error. Please check your connection and try again.";
+    errBox.classList.remove("d-none");
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = orig;
+  }
 });
 </script>
 {% endblock %}

@@ -131,14 +131,11 @@
 
 {% block extra_js %}
 <script>
-async function apiPost(url, body) {
-  const r = await fetch(url, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-  return { ok: r.ok, data: await r.json() };
-}
 function showGenResult(ok, msg) {
-  const el = document.getElementById(ok?"gen-ok":"gen-err");
+  const el = document.getElementById(ok ? "gen-ok" : "gen-err");
   el.textContent = msg; el.classList.remove("d-none");
 }
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 document.getElementById("btn-gen-charges").addEventListener("click", async () => {
   const year  = parseInt(document.getElementById("gen-year").value);
@@ -146,14 +143,27 @@ document.getElementById("btn-gen-charges").addEventListener("click", async () =>
   const emp   = document.getElementById("gen-emp").value;
   document.getElementById("gen-err").classList.add("d-none");
   document.getElementById("gen-ok").classList.add("d-none");
-  if (!year) { showGenResult(false,"Year is required."); return; }
-  if (emp) {
-    const {ok,data} = await apiPost("/api/billing/charges/generate",{employee_id:parseInt(emp),year,month});
-    showGenResult(ok, ok ? `Charge generated: ID ${data.id}` : (data.error||"Failed."));
-  } else {
-    const {ok,data} = await apiPost("/api/billing/charges/bulk",{year,month});
-    showGenResult(ok, ok ? `Generated ${data.generated}, skipped ${data.skipped}.` : (data.error||"Failed."));
-  }
+  if (!year) { showGenResult(false, "Year is required (e.g. 2026)."); return; }
+  const btn = document.getElementById("btn-gen-charges");
+  btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Generating...';
+  try {
+    if (emp) {
+      const r = await fetch("/api/billing/charges/generate", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ employee_id: parseInt(emp), year, month }),
+      });
+      const data = await r.json();
+      showGenResult(r.ok, r.ok ? `Charge generated: ID ${data.id} — Total: ${data.total_amount}` : (data.error || "Failed."));
+    } else {
+      const r = await fetch("/api/billing/charges/bulk", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ year, month }),
+      });
+      const data = await r.json();
+      showGenResult(r.ok, r.ok ? `Generated ${data.generated} charge(s), skipped ${data.skipped}.` : (data.error || "Failed."));
+    }
+  } catch { showGenResult(false, "Network error. Please try again."); }
+  finally { btn.disabled = false; btn.innerHTML = 'Generate Charges'; }
 });
 
 document.getElementById("btn-gen-stmt").addEventListener("click", async () => {
@@ -162,10 +172,19 @@ document.getElementById("btn-gen-stmt").addEventListener("click", async () => {
   const emp   = document.getElementById("gen-emp").value;
   document.getElementById("gen-err").classList.add("d-none");
   document.getElementById("gen-ok").classList.add("d-none");
-  if (!year || !emp) { showGenResult(false,"Year and Employee ID are required for statement."); return; }
-  const {ok,data} = await apiPost("/api/billing/statements/generate",{employee_id:parseInt(emp),year,month});
-  showGenResult(ok, ok ? `Statement #${data.id} created (${data.status}).` : (data.error||"Failed."));
-  if (ok) setTimeout(() => window.location.href = `/billing/${data.id}`, 1200);
+  if (!year || !emp) { showGenResult(false, "Year and Employee ID are both required to generate a statement."); return; }
+  const btn = document.getElementById("btn-gen-stmt");
+  btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Generating...';
+  try {
+    const r = await fetch("/api/billing/statements/generate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ employee_id: parseInt(emp), year, month }),
+    });
+    const data = await r.json();
+    showGenResult(r.ok, r.ok ? `Statement #${data.id} created (${data.status}). Net payable: ${data.net_payable}` : (data.error || "Failed."));
+    if (r.ok) setTimeout(() => window.location.href = `/billing/${data.id}`, 1500);
+  } catch { showGenResult(false, "Network error. Please try again."); }
+  finally { btn.disabled = false; btn.innerHTML = 'Generate Statement'; }
 });
 </script>
 {% endblock %}
