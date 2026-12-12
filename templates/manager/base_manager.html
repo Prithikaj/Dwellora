@@ -65,6 +65,14 @@
         </a>
       </li>
       <li class="nav-item">
+        <a href="{{ url_for('notification.manager_notifications') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'notification.manager_notifications' %}active{% endif %}">
+          <i class="bi bi-bell"></i> Notifications
+          {% set unread = current_user.notifications.filter_by(is_read=False).count() if current_user.is_authenticated else 0 %}
+          {% if unread > 0 %}<span class="badge bg-danger ms-auto">{{ unread }}</span>{% endif %}
+        </a>
+      </li>
+      <li class="nav-item">
         <a href="{{ url_for('agent.assistant_page') }}"
            class="dw-sidebar-link {% if request.endpoint == 'agent.assistant_page' %}active{% endif %}">
           <i class="bi bi-robot"></i> AI Assistant

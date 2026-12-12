@@ -48,12 +48,26 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    command: >
+      sh -c "
+        flask db upgrade &&
+        python -c \"
+from app import create_app; from app.models import User
+app = create_app('development')
+with app.app_context():
+    if User.query.count() == 0:
+        from seed.seed_data import seed
+        seed()
+\" &&
+        python run.py
+      "
+
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 40s
+      start_period: 60s
 
 volumes:
   dwellora_pgdata:

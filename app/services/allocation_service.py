@@ -232,6 +232,21 @@ def create_allocation(
     db.session.flush()
     _write_history(alloc, None, "confirmed", actor_id, "Direct allocation by manager.")
     db.session.commit()
+
+    # Fire notification
+    try:
+        from app.services.notification_service import on_allocation_created
+        bed   = db.session.get(Bed, bed_id)
+        room  = bed.room if bed else None
+        bldg  = room.floor.building if room else None
+        on_allocation_created(
+            employee_id, alloc.id,
+            bldg.building_name if bldg else "—",
+            room.room_number   if room else "—",
+        )
+    except Exception:
+        pass
+
     return _ser_alloc(alloc)
 
 
@@ -363,6 +378,13 @@ def confirm_checkin(
 
     _write_history(a, "confirmed", "checked_in", actor_id, "Resident checked in.")
     db.session.commit()
+
+    try:
+        from app.services.notification_service import on_checkin_completed
+        on_checkin_completed(a.employee_id, a.id)
+    except Exception:
+        pass
+
     return _ser_alloc(a)
 
 
@@ -437,6 +459,13 @@ def submit_request(
     )
     db.session.add(req)
     db.session.commit()
+
+    try:
+        from app.services.notification_service import on_allocation_request_submitted
+        on_allocation_request_submitted(employee_id, req.id)
+    except Exception:
+        pass
+
     return _ser_request(req)
 
 

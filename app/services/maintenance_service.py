@@ -336,6 +336,13 @@ def raise_request(
     db.session.flush()
     _write_history(req, None, "open", None, "Request raised.")
     db.session.commit()
+
+    try:
+        from app.services.notification_service import on_maintenance_raised
+        on_maintenance_raised(employee_id, req.id, category)
+    except Exception:
+        pass
+
     return _ser_request(req)
 
 

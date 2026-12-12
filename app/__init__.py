@@ -148,6 +148,7 @@ def _register_blueprints(app: Flask) -> None:
     from app.routes.agent import agent_bp
     from app.routes.import_routes import import_bp
     from app.routes.expiry import expiry_bp
+    from app.routes.notification import notification_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(health_bp)
@@ -165,6 +166,7 @@ def _register_blueprints(app: Flask) -> None:
     app.register_blueprint(agent_bp)
     app.register_blueprint(import_bp)
     app.register_blueprint(expiry_bp)
+    app.register_blueprint(notification_bp)
 
 
 def _register_error_handlers(app: Flask) -> None:

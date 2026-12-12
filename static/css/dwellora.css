@@ -558,3 +558,240 @@ img { max-width: 100%; height: auto; }
     margin-left: 0;
   }
 }
+
+/* ============================================================
+   Phase 22 — UI/UX Polish additions
+   ============================================================ */
+
+/* ---- Smooth page load ------------------------------------- */
+body { animation: dw-fadein .25s ease; }
+@keyframes dw-fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* ---- Portal layout ---------------------------------------- */
+.dw-portal-layout {
+  display: flex;
+  min-height: 100vh;
+}
+
+/* ---- Sidebar ---------------------------------------------- */
+.dw-sidebar {
+  width: 250px;
+  min-width: 250px;
+  background: linear-gradient(180deg, var(--dw-gray-900) 0%, #1e3a5f 100%);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  z-index: 100;
+  transition: transform .25s ease;
+}
+.dw-main-content { flex: 1; min-width: 0; overflow-x: hidden; }
+
+.dw-sidebar-header {
+  padding: 1rem 1.25rem .75rem;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+}
+.dw-sidebar-user {
+  padding: .75rem 1.25rem;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+}
+.dw-avatar-circle {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  background: rgba(6,182,212,.25);
+  color: var(--dw-accent);
+  display: flex; align-items: center; justify-content: center;
+  font-size: .95rem; font-weight: 800; flex-shrink: 0;
+}
+.dw-sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .55rem .9rem;
+  border-radius: var(--dw-radius-sm);
+  color: rgba(255,255,255,.75);
+  font-size: .88rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background var(--dw-transition), color var(--dw-transition);
+  margin-bottom: .1rem;
+}
+.dw-sidebar-link:hover, .dw-sidebar-link.active {
+  background: rgba(255,255,255,.12);
+  color: #fff;
+}
+.dw-sidebar-link.active {
+  background: rgba(37,99,235,.4);
+  color: #fff;
+}
+.dw-topbar { min-height: 52px; }
+
+/* Mobile sidebar */
+@media (max-width: 991px) {
+  .dw-sidebar {
+    position: fixed; left: 0; top: 0; transform: translateX(-100%);
+  }
+  .dw-sidebar.dw-sidebar-open { transform: translateX(0); }
+  .dw-main-content { margin-left: 0; }
+}
+
+/* ---- Role badges ------------------------------------------ */
+.dw-role-badge {
+  font-size: .68rem;
+  font-weight: 700;
+  padding: .2em .6em;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: .3px;
+}
+.dw-role-admin    { background: #fef3c7; color: #b45309; }
+.dw-role-manager  { background: #dbeafe; color: #1d4ed8; }
+.dw-role-resident { background: #dcfce7; color: #15803d; }
+
+/* ---- Cards ------------------------------------------------- */
+.dw-card {
+  background: #fff;
+  border: 1px solid var(--dw-gray-200);
+  border-radius: var(--dw-radius);
+  box-shadow: var(--dw-shadow-sm);
+}
+
+/* ---- Stat cards ------------------------------------------- */
+.dw-stat-card {
+  background: #fff;
+  border: 1px solid var(--dw-gray-200);
+  border-radius: var(--dw-radius);
+  padding: 1.1rem 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  box-shadow: var(--dw-shadow-sm);
+  transition: box-shadow var(--dw-transition), transform var(--dw-transition);
+}
+.dw-stat-card:hover { box-shadow: var(--dw-shadow); transform: translateY(-1px); }
+.dw-stat-icon {
+  width: 44px; height: 44px;
+  border-radius: var(--dw-radius-sm);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.3rem; flex-shrink: 0;
+}
+.dw-stat-number {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--dw-gray-800);
+  line-height: 1;
+}
+.dw-stat-label {
+  font-size: .78rem;
+  color: var(--dw-gray-600);
+  font-weight: 500;
+  margin-top: .15rem;
+}
+
+/* ---- Tables ----------------------------------------------- */
+.table th { font-size: .78rem; font-weight: 600; white-space: nowrap; }
+.table td { font-size: .85rem; vertical-align: middle; }
+.table-hover tbody tr:hover { background: var(--dw-primary-light); }
+
+/* ---- Forms ------------------------------------------------- */
+.form-control, .form-select {
+  border-color: var(--dw-gray-200);
+  border-radius: var(--dw-radius-sm);
+  transition: border-color var(--dw-transition), box-shadow var(--dw-transition);
+}
+.form-control:focus, .form-select:focus {
+  border-color: var(--dw-primary);
+  box-shadow: 0 0 0 .2rem rgba(37,99,235,.15);
+}
+.form-label {
+  font-size: .82rem;
+  font-weight: 600;
+  color: var(--dw-gray-600);
+  margin-bottom: .3rem;
+}
+.required-star::after { content: ' *'; color: var(--dw-danger); }
+
+/* ---- Buttons ---------------------------------------------- */
+.btn { border-radius: var(--dw-radius-sm); font-weight: 600; }
+.btn-sm { font-size: .8rem; }
+.btn:focus-visible { box-shadow: 0 0 0 .2rem rgba(37,99,235,.35); }
+
+/* ---- Badges ----------------------------------------------- */
+.badge { font-size: .7rem; font-weight: 600; }
+
+/* ---- Loading states --------------------------------------- */
+.dw-loading-overlay {
+  position: fixed; inset: 0;
+  background: rgba(255,255,255,.85);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 9999;
+  backdrop-filter: blur(2px);
+}
+
+/* ---- Empty states ----------------------------------------- */
+.dw-empty-state {
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  min-height: 200px;
+  color: var(--dw-gray-600);
+  gap: .6rem; text-align: center;
+}
+.dw-empty-state .dw-empty-icon {
+  font-size: 2.5rem; opacity: .25;
+}
+
+/* ---- Success / error flash -------------------------------- */
+.alert { border-radius: var(--dw-radius-sm); font-size: .88rem; }
+
+/* ---- Pagination ------------------------------------------- */
+.pagination { gap: .2rem; }
+.page-link {
+  border-radius: var(--dw-radius-sm) !important;
+  font-size: .82rem;
+  color: var(--dw-primary);
+  border-color: var(--dw-gray-200);
+}
+.page-item.active .page-link {
+  background: var(--dw-primary);
+  border-color: var(--dw-primary);
+}
+
+/* ---- Mobile-first resident portal ------------------------- */
+@media (max-width: 576px) {
+  .dw-stat-number { font-size: 1.3rem; }
+  .dw-card { border-radius: .5rem; }
+  h4.fw-bold { font-size: 1.1rem; }
+  .table-responsive table th, .table-responsive table td { font-size: .75rem; }
+}
+
+/* ---- Focus accessibility ---------------------------------- */
+*:focus-visible {
+  outline: 2px solid var(--dw-primary);
+  outline-offset: 2px;
+}
+
+/* ---- Utility: truncate text ------------------------------ */
+.dw-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- Footer ----------------------------------------------- */
+.dw-footer {
+  background: var(--dw-gray-900);
+  color: rgba(255,255,255,.6);
+  font-size: .82rem;
+}
+.dw-footer-brand {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #fff;
+}
+.dw-footer-link { color: rgba(255,255,255,.5); font-size: .9rem; transition: color var(--dw-transition); }
+.dw-footer-link:hover { color: var(--dw-accent); }
+
+/* ---- Skip-to-content (a11y) ------------------------------- */
+.skip-link {
+  position: absolute; left: -9999px; top: 1rem;
+  background: var(--dw-primary); color: #fff;
+  padding: .4rem .9rem; border-radius: var(--dw-radius-sm);
+  z-index: 10000; font-weight: 700;
+}
+.skip-link:focus { left: 1rem; }
