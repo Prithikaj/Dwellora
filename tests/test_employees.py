@@ -726,7 +726,7 @@ class TestEmployeeWithoutAllocation:
     def test_list_includes_unallocated_employee(self, ctx):
         u = _make_user()
         e = _make_employee(user=u)
-        items, _ = svc.list_employees()
+        items, _ = svc.list_employees(per_page=200)
         ids = [x["id"] for x in items]
         assert e.id in ids
         _cleanup(e, u)

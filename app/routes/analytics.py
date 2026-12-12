@@ -27,6 +27,8 @@ from flask_login import current_user
 
 from app.services import analytics_service as asvc
 from app.services import recommendation_service as rsvc
+from app.services import nl_search_service as nlsvc
+from app.services import forecast_service as fsvc
 from utils.auth import admin_required, manager_required, resident_required
 
 analytics_bp = Blueprint("analytics", __name__)
@@ -191,6 +193,59 @@ def api_recommend_bed():
         return _ok(result)
     except ValueError as e:
         return _err(str(e), 400)
+
+
+# --------------------------------------------------------------------------- #
+# Phase 15 — Natural-language search                                         #
+# --------------------------------------------------------------------------- #
+
+@analytics_bp.post("/api/ai/search")
+@manager_required
+def api_nl_search():
+    """
+    POST /api/ai/search
+    Body: { query: "...", page?: int, per_page?: int }
+    """
+    body     = request.get_json(silent=True) or {}
+    query    = (body.get("query") or "").strip()
+    page     = max(1, int(body.get("page",     1)))
+    per_page = max(1, min(100, int(body.get("per_page", 20))))
+
+    if not query:
+        return _err("query is required.", 400)
+
+    result = nlsvc.natural_language_search(query, page=page, per_page=per_page)
+    return _ok(result)
+
+
+@analytics_bp.get("/manager/search")
+@manager_required
+def nl_search_page():
+    return render_template("manager/nl_search.html")
+
+
+# --------------------------------------------------------------------------- #
+# Phase 16 — Occupancy forecast                                              #
+# --------------------------------------------------------------------------- #
+
+@analytics_bp.get("/api/ai/occupancy-forecast")
+@manager_required
+def api_occupancy_forecast():
+    """
+    GET /api/ai/occupancy-forecast
+    Query params: months (default 3), building_id (optional)
+    """
+    months      = request.args.get("months",      3,    type=int)
+    building_id = request.args.get("building_id", None, type=int)
+    months = max(1, min(6, months))
+    result = fsvc.occupancy_forecast(months=months, building_id=building_id)
+    return _ok(result)
+
+
+@analytics_bp.get("/manager/forecast")
+@manager_required
+def forecast_page():
+    return render_template("manager/forecast.html")
 
 
 # --------------------------------------------------------------------------- #

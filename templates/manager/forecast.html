@@ -1,0 +1,170 @@
+{% extends "manager/base_manager.html" %}
+{% block title %}Occupancy Forecast{% endblock %}
+
+{% block extra_css %}
+<style>
+.forecast-card{background:#fff;border:1px solid var(--dw-gray-200);border-radius:var(--dw-radius);padding:1.25rem;box-shadow:var(--dw-shadow-sm)}
+.month-col{min-width:160px}
+.pct-bar-wrap{height:6px;border-radius:999px;background:var(--dw-gray-100);overflow:hidden;margin-top:.3rem}
+.pct-bar{height:100%;border-radius:999px}
+.shortage-badge{background:#fee2e2;color:#b91c1c;font-size:.7rem;font-weight:700;padding:.2rem .5rem;border-radius:999px}
+.assumption-item{font-size:.78rem;color:var(--dw-gray-600);padding:.2rem 0;border-bottom:1px solid var(--dw-gray-100)}
+.assumption-item:last-child{border-bottom:none}
+.dw-spinner{width:2rem;height:2rem;border:3px solid var(--dw-gray-200);border-top-color:var(--dw-primary);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+{% endblock %}
+
+{% block manager_content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-graph-up-arrow text-primary me-2"></i>3-Month Occupancy Forecast</h4>
+    <p class="text-muted small mb-0">Deterministic projection based on current allocations, hiring plans, and contract dates.</p>
+  </div>
+  <div class="d-flex gap-2 align-items-center">
+    <select id="sel-building" class="form-select form-select-sm" style="width:200px">
+      <option value="">All Buildings</option>
+    </select>
+    <select id="sel-months" class="form-select form-select-sm" style="width:120px">
+      <option value="3" selected>3 months</option>
+      <option value="6">6 months</option>
+    </select>
+    <button class="btn btn-primary btn-sm" id="btn-refresh">
+      <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+    </button>
+  </div>
+</div>
+
+<!-- Charts -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="forecast-card">
+      <div class="fw-semibold small mb-3"><i class="bi bi-graph-up me-2 text-primary"></i>Occupancy Trend vs Capacity</div>
+      <canvas id="chartTrend" height="220"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="forecast-card">
+      <div class="fw-semibold small mb-3"><i class="bi bi-bar-chart me-2 text-success"></i>Expected Vacant Beds</div>
+      <canvas id="chartVacant" height="220"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Per-building breakdown -->
+<div id="building-cards" class="mb-4">
+  <div class="text-center py-5"><div class="dw-spinner mx-auto"></div></div>
+</div>
+
+<!-- Assumptions -->
+<div class="forecast-card">
+  <div class="fw-semibold small mb-2"><i class="bi bi-info-circle me-2 text-muted"></i>Forecast Assumptions</div>
+  <div id="assumptions-list"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+let _charts = {};
+
+// Populate building selector
+fetch("/api/inventory/buildings?per_page=100")
+  .then(r => r.json())
+  .then(d => {
+    const sel = document.getElementById("sel-building");
+    (d.buildings || []).forEach(b => {
+      const opt = document.createElement("option");
+      opt.value = b.id; opt.textContent = b.building_name;
+      sel.appendChild(opt);
+    });
+  });
+
+document.getElementById("btn-refresh").addEventListener("click", loadForecast);
+document.getElementById("sel-building").addEventListener("change", loadForecast);
+document.getElementById("sel-months").addEventListener("change", loadForecast);
+
+function esc(s){ return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+function destroyChart(id){ if(_charts[id]){_charts[id].destroy();delete _charts[id];} }
+
+async function loadForecast() {
+  const bid    = document.getElementById("sel-building").value;
+  const months = document.getElementById("sel-months").value;
+  const qs     = new URLSearchParams({ months });
+  if (bid) qs.set("building_id", bid);
+
+  document.getElementById("building-cards").innerHTML =
+    `<div class="text-center py-5"><div class="dw-spinner mx-auto"></div></div>`;
+
+  const r    = await fetch("/api/ai/occupancy-forecast?" + qs);
+  const data = await r.json();
+
+  // Charts
+  destroyChart("chartTrend"); destroyChart("chartVacant");
+  _charts["chartTrend"] = new Chart(
+    document.getElementById("chartTrend").getContext("2d"),
+    { type: "line", data: data.charts.occupancy_trend,
+      options: { responsive: true, plugins: { legend: { position: "bottom" } },
+                 scales: { y: { beginAtZero: true } } } }
+  );
+  _charts["chartVacant"] = new Chart(
+    document.getElementById("chartVacant").getContext("2d"),
+    { type: "bar", data: data.charts.vacancy_by_building,
+      options: { responsive: true, plugins: { legend: { position: "bottom" } },
+                 scales: { y: { beginAtZero: true } } } }
+  );
+
+  // Per-building cards
+  let cardsHtml = `<div class="fw-semibold small mb-2 text-muted"><i class="bi bi-buildings me-1"></i>Building Details</div>`;
+  for (const b of data.buildings) {
+    cardsHtml += `<div class="forecast-card mb-3">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <div class="fw-bold">${esc(b.building_name)} <span class="text-muted small fw-normal">(capacity: ${b.total_capacity} beds)</span></div>
+        ${b.worksite ? `<span class="badge bg-secondary-subtle text-secondary border">${esc(b.worksite)}</span>` : ""}
+      </div>
+      <div class="row g-2">`;
+
+    for (const m of b.months) {
+      const pct = m.occupancy_pct;
+      const barCol = pct >= 90 ? "#dc2626" : pct >= 70 ? "#d97706" : "#2563eb";
+      cardsHtml += `
+        <div class="col-sm-6 col-lg-4">
+          <div class="p-2 rounded border">
+            <div class="fw-semibold small">${esc(m.period)}</div>
+            <div class="d-flex justify-content-between align-items-center mt-1">
+              <span class="text-muted" style="font-size:.75rem">Demand / Capacity</span>
+              <span class="fw-bold small">${m.net_demand} / ${m.total_capacity}</span>
+            </div>
+            <div class="pct-bar-wrap">
+              <div class="pct-bar" style="width:${pct}%;background:${barCol}"></div>
+            </div>
+            <div class="d-flex justify-content-between mt-1" style="font-size:.73rem;color:#6b7280">
+              <span>${pct}%</span>
+              <span class="text-success">${m.expected_vacant} vacant</span>
+            </div>
+            <div class="mt-1" style="font-size:.72rem">
+              <span class="text-muted">Checkouts: ${m.expected_checkouts}</span>
+              &bull; <span class="text-primary">Joinings: ${m.expected_joinings}</span>
+              &bull; <span class="text-warning">Expirations: ${m.expected_expirations}</span>
+            </div>
+            ${m.shortage > 0 ? `<div class="mt-1"><span class="shortage-badge">⚠ Shortage: ${m.shortage}</span></div>` : ""}
+            <div class="mt-1 text-muted" style="font-size:.7rem">${esc(m.recommendation)}</div>
+          </div>
+        </div>`;
+    }
+    cardsHtml += `</div></div>`;
+  }
+  document.getElementById("building-cards").innerHTML = cardsHtml;
+
+  // Assumptions
+  document.getElementById("assumptions-list").innerHTML =
+    (data.assumptions || []).map(a =>
+      `<div class="assumption-item"><i class="bi bi-dot me-1 text-muted"></i>${esc(a)}</div>`
+    ).join("") +
+    `<div class="assumption-item text-muted"><i class="bi bi-clock me-1"></i>Generated: ${data.generated_at}</div>`;
+}
+
+document.addEventListener("DOMContentLoaded", loadForecast);
+</script>
+{% endblock %}

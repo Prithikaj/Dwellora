@@ -71,6 +71,18 @@
         </a>
       </li>
       <li class="nav-item">
+        <a href="{{ url_for('analytics.nl_search_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'analytics.nl_search_page' %}active{% endif %}">
+          <i class="bi bi-stars"></i> AI Search
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('analytics.forecast_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'analytics.forecast_page' %}active{% endif %}">
+          <i class="bi bi-graph-up-arrow"></i> Forecast
+        </a>
+      </li>
+      <li class="nav-item">
         <a href="{{ url_for('explorer.explorer_page') }}"
            class="dw-sidebar-link {% if request.endpoint == 'explorer.explorer_page' %}active{% endif %}">
           <i class="bi bi-map"></i> Space Explorer
