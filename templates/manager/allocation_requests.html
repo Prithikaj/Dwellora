@@ -1,0 +1,132 @@
+{% extends "manager/base_manager.html" %}
+{% block title %}Allocation Requests{% endblock %}
+
+{% block manager_content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-inbox text-warning me-2"></i>Allocation Requests</h4>
+    <p class="text-muted small mb-0">{{ meta.total }} request{{ 's' if meta.total != 1 }}</p>
+  </div>
+</div>
+
+<!-- Status tabs -->
+<div class="d-flex gap-2 mb-3 flex-wrap">
+  {% for s in ['pending','approved','rejected','cancelled'] %}
+  <a href="{{ url_for('allocation.requests_dashboard', status=s) }}"
+     class="btn btn-sm {% if status_filter == s %}btn-warning{% else %}btn-outline-secondary{% endif %}">
+    {{ s|capitalize }}
+  </a>
+  {% endfor %}
+  <a href="{{ url_for('allocation.requests_dashboard', status='') }}"
+     class="btn btn-sm {% if not status_filter %}btn-secondary{% else %}btn-outline-secondary{% endif %}">All</a>
+</div>
+
+<div id="req-error" class="alert alert-danger d-none small mb-3"></div>
+
+<div class="dw-card p-0 overflow-hidden">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="small ps-3">ID</th>
+          <th class="small">Employee</th>
+          <th class="small">Dept</th>
+          <th class="small">Building</th>
+          <th class="small">Room Type</th>
+          <th class="small">Check-in</th>
+          <th class="small">Check-out</th>
+          <th class="small">Status</th>
+          <th class="small">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in requests %}
+        <tr>
+          <td class="ps-3 small text-muted">#{{ r.id }}</td>
+          <td class="small fw-semibold">{{ r.employee_name or '—' }}<br>
+            <span class="text-muted" style="font-size:.73rem">{{ r.employee_code or '' }}</span></td>
+          <td class="small">{{ r.department or '—' }}</td>
+          <td class="small">{{ r.preferred_building or '—' }}</td>
+          <td class="small text-capitalize">{{ r.requested_room_type or '—' }}</td>
+          <td class="small text-nowrap">{{ r.requested_check_in or '—' }}</td>
+          <td class="small text-nowrap text-muted">{{ r.requested_check_out or '—' }}</td>
+          <td>
+            <span class="badge {% if r.status=='pending' %}bg-warning-subtle text-warning border border-warning-subtle
+              {% elif r.status=='approved' %}bg-success-subtle text-success border border-success-subtle
+              {% elif r.status=='rejected' %}bg-danger-subtle text-danger border border-danger-subtle
+              {% else %}bg-secondary-subtle text-secondary{% endif %}">
+              {{ r.status|capitalize }}
+            </span>
+          </td>
+          <td>
+            {% if r.status == 'pending' %}
+            <button class="btn btn-sm btn-success btn-approve" data-id="{{ r.id }}"
+                    data-ci="{{ r.requested_check_in or '' }}" data-co="{{ r.requested_check_out or '' }}">
+              <i class="bi bi-check2"></i>
+            </button>
+            <button class="btn btn-sm btn-outline-danger btn-reject" data-id="{{ r.id }}">
+              <i class="bi bi-x"></i>
+            </button>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-5">
+          <i class="bi bi-inbox fs-3 d-block mb-2 opacity-25"></i>No requests found.
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if meta.pages > 1 %}
+  <div class="p-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span class="text-muted small">Page {{ meta.page }} of {{ meta.pages }}</span>
+    <nav>
+      <ul class="pagination pagination-sm mb-0">
+        {% if meta.has_prev %}<li class="page-item"><a class="page-link" href="{{ url_for('allocation.requests_dashboard', status=status_filter, page=meta.page-1) }}">‹</a></li>{% endif %}
+        {% if meta.has_next %}<li class="page-item"><a class="page-link" href="{{ url_for('allocation.requests_dashboard', status=status_filter, page=meta.page+1) }}">›</a></li>{% endif %}
+      </ul>
+    </nav>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function showErr(msg){ const e=document.getElementById("req-error"); e.textContent=msg; e.classList.remove("d-none"); }
+
+document.querySelectorAll(".btn-approve").forEach(btn => {
+  btn.addEventListener("click", async () => {
+    const id = btn.dataset.id;
+    const bedId = prompt("Bed ID to allocate:");
+    if (!bedId) return;
+    const ci = prompt("Check-in date (YYYY-MM-DD):", btn.dataset.ci);
+    if (!ci) return;
+    const co = prompt("Check-out date (YYYY-MM-DD, leave blank for open):", btn.dataset.co);
+    const r = await fetch(`/api/allocation-requests/${id}/approve`, {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({bed_id:parseInt(bedId), check_in_date:ci, check_out_date:co||null}),
+    });
+    const data = await r.json();
+    if (r.ok) window.location.reload();
+    else showErr(data.error||"Approval failed.");
+  });
+});
+
+document.querySelectorAll(".btn-reject").forEach(btn => {
+  btn.addEventListener("click", async () => {
+    const id = btn.dataset.id;
+    const reason = prompt("Rejection reason (min 5 chars):");
+    if (!reason) return;
+    const r = await fetch(`/api/allocation-requests/${id}/reject`, {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({reason}),
+    });
+    const data = await r.json();
+    if (r.ok) window.location.reload();
+    else showErr(data.error||"Rejection failed.");
+  });
+});
+</script>
+{% endblock %}

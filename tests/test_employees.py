@@ -252,8 +252,8 @@ class TestEmployeeServiceListing:
     def test_filter_by_gender(self, ctx):
         uf = _make_user(); ef = _make_employee(user=uf, gender="female")
         um = _make_user(); em = _make_employee(user=um, gender="male")
-        female_items, _ = svc.list_employees(gender="female")
-        male_items, _   = svc.list_employees(gender="male")
+        female_items, _ = svc.list_employees(gender="female", per_page=200)
+        male_items, _   = svc.list_employees(gender="male",   per_page=200)
         female_ids = [x["id"] for x in female_items]
         male_ids   = [x["id"] for x in male_items]
         assert ef.id in female_ids

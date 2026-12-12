@@ -29,6 +29,24 @@
         </a>
       </li>
       <li class="nav-item">
+        <a href="{{ url_for('allocation.allocation_list_page') }}"
+           class="dw-sidebar-link {% if 'allocation' in request.endpoint %}active{% endif %}">
+          <i class="bi bi-house-check"></i> Allocations
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('allocation.requests_dashboard') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'allocation.requests_dashboard' %}active{% endif %}">
+          <i class="bi bi-inbox"></i> Requests
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('allocation.search_beds_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'allocation.search_beds_page' %}active{% endif %}">
+          <i class="bi bi-search"></i> Find Beds
+        </a>
+      </li>
+      <li class="nav-item">
         <a href="{{ url_for('employees.employee_list') }}"
            class="dw-sidebar-link {% if 'employee' in request.endpoint %}active{% endif %}">
           <i class="bi bi-people"></i> Employees

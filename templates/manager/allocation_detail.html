@@ -1,0 +1,204 @@
+{% extends "manager/base_manager.html" %}
+{% block title %}Allocation #{{ alloc.id }}{% endblock %}
+
+{% block extra_css %}
+<style>
+.dw-info-row{display:flex;gap:.35rem;align-items:baseline;padding:.4rem 0;border-bottom:1px solid var(--dw-gray-100)}
+.dw-info-row:last-child{border-bottom:none}
+.dw-info-label{width:160px;font-size:.78rem;font-weight:600;color:var(--dw-gray-600);flex-shrink:0}
+.dw-info-value{font-size:.85rem;color:var(--dw-gray-800)}
+</style>
+{% endblock %}
+
+{% block manager_content %}
+<nav aria-label="breadcrumb" class="mb-3">
+  <ol class="breadcrumb small">
+    <li class="breadcrumb-item"><a href="{{ url_for('allocation.allocation_list_page') }}">Allocations</a></li>
+    <li class="breadcrumb-item active">#{{ alloc.id }}</li>
+  </ol>
+</nav>
+
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">Allocation #{{ alloc.id }}</h4>
+    <p class="text-muted small mb-0">{{ alloc.employee_name }} &bull; {{ alloc.building_name }}</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if alloc.status == 'confirmed' %}
+    <button class="btn btn-sm btn-success" id="btn-checkin" data-id="{{ alloc.id }}">
+      <i class="bi bi-box-arrow-in-right me-1"></i>Check In
+    </button>
+    <button class="btn btn-sm btn-outline-danger" id="btn-cancel" data-id="{{ alloc.id }}">
+      <i class="bi bi-x-circle me-1"></i>Cancel
+    </button>
+    {% elif alloc.status == 'checked_in' %}
+    <button class="btn btn-sm btn-warning" id="btn-checkout" data-id="{{ alloc.id }}">
+      <i class="bi bi-box-arrow-right me-1"></i>Check Out
+    </button>
+    <button class="btn btn-sm btn-outline-secondary" id="btn-transfer" data-id="{{ alloc.id }}">
+      <i class="bi bi-arrow-left-right me-1"></i>Transfer
+    </button>
+    {% endif %}
+  </div>
+</div>
+
+<div id="action-error" class="alert alert-danger d-none small mb-3"></div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="dw-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-person-fill text-primary me-2"></i>Employee</h6>
+      <div class="dw-info-row"><span class="dw-info-label">Name</span><span class="dw-info-value fw-semibold">{{ alloc.employee_name or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Code</span><span class="dw-info-value">{{ alloc.employee_code or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Status</span><span class="dw-info-value">
+        <span class="badge {% if alloc.status == 'checked_in' %}bg-success-subtle text-success{% elif alloc.status == 'confirmed' %}bg-primary-subtle text-primary{% elif alloc.status == 'checked_out' %}bg-secondary-subtle text-secondary{% else %}bg-danger-subtle text-danger{% endif %} border">
+          {{ alloc.status|replace('_',' ')|title }}
+        </span>
+      </span></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="dw-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-house-fill text-success me-2"></i>Accommodation</h6>
+      <div class="dw-info-row"><span class="dw-info-label">Building</span><span class="dw-info-value">{{ alloc.building_name or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Floor</span><span class="dw-info-value">{{ alloc.floor_name or 'Floor '~alloc.floor_number }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Room</span><span class="dw-info-value">{{ alloc.room_number or '—' }} ({{ alloc.room_type or '—' }})</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Bed</span><span class="dw-info-value fw-semibold">{{ alloc.bed_number or '—' }}</span></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="dw-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-calendar2-check text-warning me-2"></i>Dates</h6>
+      <div class="dw-info-row"><span class="dw-info-label">Planned Check-in</span><span class="dw-info-value">{{ alloc.check_in_date }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Planned Check-out</span><span class="dw-info-value">{{ alloc.check_out_date or 'Open-ended' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Actual Check-in</span><span class="dw-info-value">{{ alloc.actual_check_in or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Actual Check-out</span><span class="dw-info-value">{{ alloc.actual_check_out or '—' }}</span></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="dw-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-box-seam text-primary me-2"></i>Inventory Handovers
+        <span class="badge bg-secondary-subtle text-secondary ms-1">{{ handovers|length }}</span>
+      </h6>
+      {% if handovers %}
+      <div class="table-responsive">
+        <table class="table table-sm table-borderless mb-0">
+          <thead class="table-light"><tr>
+            <th class="small">Item</th><th class="small">Qty</th>
+            <th class="small">Condition</th><th class="small">Returned</th>
+          </tr></thead>
+          <tbody>
+            {% for h in handovers %}
+            <tr>
+              <td class="small">{{ h.item_name }}</td>
+              <td class="small">{{ h.quantity }}</td>
+              <td class="small text-capitalize">{{ h.condition_at_handover or '—' }}</td>
+              <td class="small text-capitalize">{{ h.condition_at_return or '—' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="text-muted small text-center py-3">No items recorded.</div>
+      {% endif %}
+      {% if alloc.status in ['confirmed','checked_in'] %}
+      <button class="btn btn-sm btn-outline-primary mt-2" data-bs-toggle="modal" data-bs-target="#addItemModal">
+        <i class="bi bi-plus me-1"></i>Add Item
+      </button>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Add inventory item modal -->
+<div class="modal fade" id="addItemModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold"><i class="bi bi-box-seam text-primary me-2"></i>Add Handover Item</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body pt-0">
+        <div id="item-error" class="alert alert-danger d-none small"></div>
+        <div class="row g-2">
+          <div class="col-8"><label class="form-label small fw-semibold">Item Name *</label>
+            <input id="item-name" class="form-control form-control-sm" required></div>
+          <div class="col-4"><label class="form-label small fw-semibold">Qty</label>
+            <input id="item-qty" type="number" class="form-control form-control-sm" value="1" min="1"></div>
+          <div class="col-6"><label class="form-label small fw-semibold">Condition</label>
+            <select id="item-cond" class="form-select form-select-sm">
+              <option value="good">Good</option><option value="fair">Fair</option>
+              <option value="damaged">Damaged</option><option value="missing">Missing</option>
+            </select></div>
+          <div class="col-6"><label class="form-label small fw-semibold">Handover Date *</label>
+            <input id="item-date" type="date" class="form-control form-control-sm" required></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Notes</label>
+            <input id="item-notes" class="form-control form-control-sm"></div>
+        </div>
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-add-item">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const ALLOC_ID = {{ alloc.id }};
+
+async function apiPost(url, body={}) {
+  const r = await fetch(url, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  return { ok: r.ok, data: await r.json() };
+}
+
+function showErr(msg) {
+  const el = document.getElementById("action-error");
+  el.textContent = msg; el.classList.remove("d-none");
+}
+
+document.getElementById("btn-checkin")?.addEventListener("click", async () => {
+  const {ok,data} = await apiPost(`/api/allocations/${ALLOC_ID}/checkin`);
+  if (ok) window.location.reload(); else showErr(data.error||"Failed.");
+});
+document.getElementById("btn-checkout")?.addEventListener("click", async () => {
+  if (!confirm("Confirm check-out?")) return;
+  const {ok,data} = await apiPost(`/api/allocations/${ALLOC_ID}/checkout`);
+  if (ok) window.location.reload(); else showErr(data.error||"Failed.");
+});
+document.getElementById("btn-cancel")?.addEventListener("click", async () => {
+  const reason = prompt("Cancellation reason:");
+  if (reason === null) return;
+  const {ok,data} = await apiPost(`/api/allocations/${ALLOC_ID}/cancel`,{reason});
+  if (ok) window.location.reload(); else showErr(data.error||"Failed.");
+});
+document.getElementById("btn-transfer")?.addEventListener("click", () => {
+  const bedId = prompt("New bed ID:");
+  if (!bedId) return;
+  const td = prompt("Transfer date (YYYY-MM-DD):");
+  if (!td) return;
+  const reason = prompt("Transfer reason (optional):") || "";
+  apiPost("/api/allocations/transfer",{allocation_id:ALLOC_ID,new_bed_id:parseInt(bedId),transfer_date:td,reason})
+    .then(({ok,data}) => { if (ok) window.location.href="/allocations/"+data.id; else showErr(data.error||"Failed."); });
+});
+
+document.getElementById("btn-add-item")?.addEventListener("click", async () => {
+  const errBox = document.getElementById("item-error");
+  errBox.classList.add("d-none");
+  const body = {
+    item_name: document.getElementById("item-name").value,
+    quantity:  parseInt(document.getElementById("item-qty").value||1),
+    condition: document.getElementById("item-cond").value,
+    handover_date: document.getElementById("item-date").value,
+    notes: document.getElementById("item-notes").value || null,
+  };
+  if (!body.item_name||!body.handover_date) { errBox.textContent="Item name and date are required."; errBox.classList.remove("d-none"); return; }
+  const {ok,data} = await apiPost(`/api/allocations/${ALLOC_ID}/inventory`, body);
+  if (ok) window.location.reload();
+  else { errBox.textContent=data.error||"Failed."; errBox.classList.remove("d-none"); }
+});
+</script>
+{% endblock %}

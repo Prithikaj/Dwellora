@@ -1,0 +1,86 @@
+{% extends "resident/base_resident.html" %}
+{% block title %}My Accommodation Requests{% endblock %}
+
+{% block resident_content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-clipboard-check text-primary me-2"></i>My Requests</h4>
+    <p class="text-muted small mb-0">{{ meta.total if meta else 0 }} request{{ 's' if (meta.total if meta else 0) != 1 }}</p>
+  </div>
+  <a href="{{ url_for('allocation.search_beds_page') }}" class="btn btn-primary btn-sm">
+    <i class="bi bi-search me-1"></i>Find a Bed
+  </a>
+</div>
+
+<div id="req-msg" class="d-none alert alert-success small mb-3"></div>
+<div id="req-err" class="d-none alert alert-danger small mb-3"></div>
+
+<div class="dw-card p-0 overflow-hidden">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="small ps-3">ID</th>
+          <th class="small">Building</th>
+          <th class="small">Room Type</th>
+          <th class="small">Check-in</th>
+          <th class="small">Check-out</th>
+          <th class="small">Status</th>
+          <th class="small">Reason</th>
+          <th class="small"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in requests %}
+        <tr>
+          <td class="ps-3 small text-muted">#{{ r.id }}</td>
+          <td class="small">{{ r.preferred_building or '—' }}</td>
+          <td class="small text-capitalize">{{ r.requested_room_type or '—' }}</td>
+          <td class="small text-nowrap">{{ r.requested_check_in or '—' }}</td>
+          <td class="small text-nowrap text-muted">{{ r.requested_check_out or '—' }}</td>
+          <td>
+            <span class="badge {% if r.status=='pending' %}bg-warning-subtle text-warning border border-warning-subtle
+              {% elif r.status=='approved' %}bg-success-subtle text-success border border-success-subtle
+              {% elif r.status=='rejected' %}bg-danger-subtle text-danger border border-danger-subtle
+              {% else %}bg-secondary-subtle text-secondary{% endif %}">
+              {{ r.status|capitalize }}
+            </span>
+          </td>
+          <td class="small text-muted">{{ r.rejection_reason or '—' }}</td>
+          <td>
+            {% if r.status == 'pending' %}
+            <button class="btn btn-sm btn-outline-danger btn-cancel-req" data-id="{{ r.id }}">
+              <i class="bi bi-x-circle"></i>
+            </button>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-muted py-5">
+          <i class="bi bi-clipboard fs-3 d-block mb-2 opacity-25"></i>
+          No requests yet. <a href="{{ url_for('allocation.search_beds_page') }}">Search for a bed</a>.
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll(".btn-cancel-req").forEach(btn => {
+  btn.addEventListener("click", async () => {
+    if (!confirm("Cancel this request?")) return;
+    const r = await fetch(`/api/allocation-requests/${btn.dataset.id}/cancel`, { method: "POST" });
+    const data = await r.json();
+    if (r.ok) window.location.reload();
+    else {
+      const el = document.getElementById("req-err");
+      el.textContent = data.error || "Failed.";
+      el.classList.remove("d-none");
+    }
+  });
+});
+</script>
+{% endblock %}

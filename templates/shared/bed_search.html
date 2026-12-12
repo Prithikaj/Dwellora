@@ -1,0 +1,298 @@
+{% extends "manager/base_manager.html" %}
+{% block title %}Find Available Beds{% endblock %}
+
+{% block extra_css %}
+<style>
+.dw-search-card{background:#fff;border:1px solid var(--dw-gray-200);border-radius:var(--dw-radius);padding:1.1rem;cursor:pointer;transition:transform .15s,box-shadow .15s,border-color .15s}
+.dw-search-card:hover{transform:translateY(-2px);box-shadow:var(--dw-shadow);border-color:var(--dw-primary)}
+.dw-search-card.selected{border-color:var(--dw-primary);background:var(--dw-primary-light)}
+.amenity-tag{background:var(--dw-gray-100);color:var(--dw-gray-600);font-size:.68rem;font-weight:600;padding:.15rem .45rem;border-radius:999px;text-transform:capitalize}
+.state-box{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:200px;color:var(--dw-gray-600);gap:.5rem;text-align:center}
+.dw-spinner{width:2rem;height:2rem;border:3px solid var(--dw-gray-200);border-top-color:var(--dw-primary);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+{% endblock %}
+
+{% block manager_content %}
+<div class="d-flex align-items-start justify-content-between mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-search text-primary me-2"></i>Find Available Beds</h4>
+    <p class="text-muted small mb-0">Search vacant beds by date range, building, type and amenities.</p>
+  </div>
+</div>
+
+<!-- Search filters -->
+<div class="dw-card p-3 mb-3">
+  <div class="row g-2 align-items-end" id="search-form">
+    <div class="col-sm-6 col-md-3">
+      <label class="form-label small fw-semibold mb-1">Check-in Date *</label>
+      <input type="date" id="f-checkin" class="form-control form-control-sm">
+    </div>
+    <div class="col-sm-6 col-md-3">
+      <label class="form-label small fw-semibold mb-1">Check-out Date</label>
+      <input type="date" id="f-checkout" class="form-control form-control-sm">
+    </div>
+    <div class="col-sm-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1">Building</label>
+      <select id="f-building" class="form-select form-select-sm">
+        <option value="">All</option>
+        {% for b in buildings %}
+        <option value="{{ b.id }}">{{ b.building_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-sm-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1">Room Type</label>
+      <select id="f-room-type" class="form-select form-select-sm">
+        <option value="">All</option>
+        <option value="single">Single</option>
+        <option value="double">Double</option>
+        <option value="triple">Triple</option>
+        <option value="quad">Quad</option>
+        <option value="dormitory">Dormitory</option>
+      </select>
+    </div>
+    <div class="col-sm-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1">Gender</label>
+      <select id="f-gender" class="form-select form-select-sm">
+        <option value="">All</option>
+        <option value="male">Male</option>
+        <option value="female">Female</option>
+        <option value="mixed">Mixed</option>
+      </select>
+    </div>
+    <div class="col-sm-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1">Max Rent</label>
+      <input type="number" id="f-max-rent" class="form-control form-control-sm" placeholder="e.g. 1500">
+    </div>
+    <div class="col-sm-6 col-md-3">
+      <label class="form-label small fw-semibold mb-1">Amenities (comma-sep.)</label>
+      <input type="text" id="f-amenities" class="form-control form-control-sm" placeholder="wifi, ac">
+    </div>
+    <div class="col-sm-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1">Sort By</label>
+      <select id="f-sort" class="form-select form-select-sm">
+        <option value="monthly_rent">Rent</option>
+        <option value="building_name">Building</option>
+        <option value="room_number">Room</option>
+        <option value="floor_number">Floor</option>
+      </select>
+    </div>
+    <div class="col-sm-12 col-md-2 d-flex gap-1 align-items-end">
+      <button class="btn btn-primary btn-sm w-100" id="btn-search">
+        <i class="bi bi-search me-1"></i>Search
+      </button>
+      <button class="btn btn-outline-secondary btn-sm" id="btn-clear">
+        <i class="bi bi-x"></i>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Results -->
+<div id="results-area">
+  <div class="state-box text-muted">
+    <i class="bi bi-calendar-search" style="font-size:2rem;opacity:.3"></i>
+    <span class="small">Enter a check-in date and click Search.</span>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let _currentPage = 1;
+const perPage = 20;
+
+document.getElementById("btn-search").addEventListener("click", () => { _currentPage = 1; doSearch(); });
+document.getElementById("btn-clear").addEventListener("click", () => {
+  ["f-checkin","f-checkout","f-building","f-room-type","f-gender","f-max-rent","f-amenities"].forEach(id => {
+    const el = document.getElementById(id);
+    el.value = el.tagName === "SELECT" ? "" : "";
+  });
+  document.getElementById("results-area").innerHTML = `
+    <div class="state-box text-muted">
+      <i class="bi bi-calendar-search" style="font-size:2rem;opacity:.3"></i>
+      <span class="small">Enter a check-in date and click Search.</span>
+    </div>`;
+});
+
+async function doSearch(page) {
+  page = page || _currentPage;
+  const ci = document.getElementById("f-checkin").value;
+  if (!ci) { alert("Check-in date is required."); return; }
+
+  const params = new URLSearchParams({ check_in: ci, page, per_page: perPage });
+  const co        = document.getElementById("f-checkout").value;
+  const building  = document.getElementById("f-building").value;
+  const roomType  = document.getElementById("f-room-type").value;
+  const gender    = document.getElementById("f-gender").value;
+  const maxRent   = document.getElementById("f-max-rent").value;
+  const amenities = document.getElementById("f-amenities").value;
+  const sort      = document.getElementById("f-sort").value;
+
+  if (co)        params.set("check_out", co);
+  if (building)  params.set("building_id", building);
+  if (roomType)  params.set("room_type", roomType);
+  if (gender)    params.set("gender_eligibility", gender);
+  if (maxRent)   params.set("max_rent", maxRent);
+  if (amenities) params.set("amenities", amenities);
+  if (sort)      params.set("sort_by", sort);
+
+  const area = document.getElementById("results-area");
+  area.innerHTML = `<div class="state-box"><div class="dw-spinner"></div><span class="small text-muted">Searching…</span></div>`;
+
+  try {
+    const r = await fetch("/api/beds/search?" + params.toString());
+    const data = await r.json();
+    if (!r.ok) { area.innerHTML = `<div class="state-box text-danger"><i class="bi bi-exclamation-triangle-fill" style="font-size:2rem"></i><span>${data.error||"Error"}</span></div>`; return; }
+    renderResults(data.beds, data.meta);
+  } catch(e) {
+    area.innerHTML = `<div class="state-box text-danger"><i class="bi bi-wifi-off" style="font-size:2rem"></i><span>Network error.</span></div>`;
+  }
+}
+
+function renderResults(beds, meta) {
+  const area = document.getElementById("results-area");
+  if (!beds.length) {
+    area.innerHTML = `<div class="state-box"><i class="bi bi-calendar-x" style="font-size:2rem;opacity:.3"></i><span class="fw-semibold">No available beds found for these filters.</span></div>`;
+    return;
+  }
+
+  let html = `<div class="d-flex align-items-center justify-content-between mb-2">
+    <span class="text-muted small">${meta.total} bed${meta.total!==1?'s':''} available</span>
+    <span class="text-muted small">Page ${meta.page} of ${meta.pages}</span>
+  </div><div class="row g-3" id="bed-cards">`;
+
+  for (const b of beds) {
+    const amenHtml = b.amenities.length ? b.amenities.map(a=>`<span class="amenity-tag">${a}</span>`).join("") : `<span class="text-muted" style="font-size:.75rem">None listed</span>`;
+    html += `
+    <div class="col-sm-6 col-xl-4">
+      <div class="dw-search-card" data-bed-id="${b.bed_id}">
+        <div class="d-flex align-items-start justify-content-between mb-1">
+          <div>
+            <div class="fw-bold">${b.building_name}</div>
+            <div class="text-muted small">${b.floor_name||'Floor '+b.floor_number} &bull; Room ${b.room_number} &bull; Bed ${b.bed_number}</div>
+          </div>
+          <span class="badge bg-success-subtle text-success border border-success-subtle">Available</span>
+        </div>
+        <div class="d-flex flex-wrap gap-1 my-2">
+          <span class="badge bg-primary-subtle text-primary border border-primary-subtle text-capitalize">${b.room_type}</span>
+          <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle text-capitalize">${b.gender_eligibility}</span>
+          <span class="badge bg-warning-subtle text-warning border border-warning-subtle">AED ${b.monthly_rent}/mo</span>
+        </div>
+        <div class="d-flex flex-wrap gap-1 mb-2">${amenHtml}</div>
+        <div class="d-flex justify-content-between align-items-center mt-2">
+          <span class="text-muted" style="font-size:.75rem">${b.worksite||''}</span>
+          <button class="btn btn-sm btn-primary btn-allocate" data-bed-id="${b.bed_id}"
+                  data-bed-num="${b.bed_number}" data-room="${b.room_number}"
+                  data-building="${b.building_name}">
+            <i class="bi bi-plus-circle me-1"></i>Allocate
+          </button>
+        </div>
+      </div>
+    </div>`;
+  }
+  html += `</div>`;
+
+  // Pagination
+  if (meta.pages > 1) {
+    html += `<div class="mt-3 d-flex justify-content-center gap-2">`;
+    if (meta.has_prev) html += `<button class="btn btn-sm btn-outline-secondary" onclick="doSearch(${meta.page-1})">‹ Prev</button>`;
+    if (meta.has_next) html += `<button class="btn btn-sm btn-outline-secondary" onclick="doSearch(${meta.page+1})">Next ›</button>`;
+    html += `</div>`;
+  }
+
+  area.innerHTML = html;
+
+  // Wire allocate buttons
+  document.querySelectorAll(".btn-allocate").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openAllocateModal(btn.dataset.bedId, btn.dataset.bedNum, btn.dataset.room, btn.dataset.building);
+    });
+  });
+}
+
+// --- Allocate modal ---
+function openAllocateModal(bedId, bedNum, room, building) {
+  document.getElementById("modal-bed-label").textContent = `Bed ${bedNum} · Room ${room} · ${building}`;
+  document.getElementById("modal-bed-id").value = bedId;
+  document.getElementById("modal-checkin").value = document.getElementById("f-checkin").value;
+  document.getElementById("modal-checkout").value = document.getElementById("f-checkout").value;
+  document.getElementById("alloc-error").classList.add("d-none");
+  new bootstrap.Modal(document.getElementById("allocateModal")).show();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  // Build modal lazily
+  if (!document.getElementById("allocateModal")) {
+    const div = document.createElement("div");
+    div.innerHTML = `
+    <div class="modal fade" id="allocateModal" tabindex="-1">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header border-0">
+            <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle-fill text-primary me-2"></i>Create Allocation</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body pt-0">
+            <div id="alloc-error" class="alert alert-danger d-none small mb-2"></div>
+            <div class="alert alert-primary py-2 small" id="modal-bed-label"></div>
+            <input type="hidden" id="modal-bed-id">
+            <div class="row g-2">
+              <div class="col-6">
+                <label class="form-label small fw-semibold">Employee ID *</label>
+                <input type="number" id="modal-emp-id" class="form-control form-control-sm" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label small fw-semibold">Check-in *</label>
+                <input type="date" id="modal-checkin" class="form-control form-control-sm" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label small fw-semibold">Check-out</label>
+                <input type="date" id="modal-checkout" class="form-control form-control-sm">
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-confirm-alloc">
+              <i class="bi bi-check2 me-1"></i>Confirm Allocation
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+    document.body.appendChild(div);
+
+    document.getElementById("btn-confirm-alloc").addEventListener("click", async () => {
+      const bedId  = document.getElementById("modal-bed-id").value;
+      const empId  = document.getElementById("modal-emp-id").value;
+      const ci     = document.getElementById("modal-checkin").value;
+      const co     = document.getElementById("modal-checkout").value;
+      const errBox = document.getElementById("alloc-error");
+      errBox.classList.add("d-none");
+      if (!empId || !ci) { errBox.textContent = "Employee ID and check-in date are required."; errBox.classList.remove("d-none"); return; }
+
+      const btn = document.getElementById("btn-confirm-alloc");
+      btn.disabled = true;
+      try {
+        const r = await fetch("/api/allocations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ employee_id: empId, bed_id: bedId, check_in_date: ci, check_out_date: co || null }),
+        });
+        const data = await r.json();
+        if (r.ok) {
+          window.location.href = "/allocations/" + data.id;
+        } else {
+          errBox.textContent = data.error || "Failed to create allocation.";
+          errBox.classList.remove("d-none");
+        }
+      } catch { errBox.textContent = "Network error."; errBox.classList.remove("d-none"); }
+      finally { btn.disabled = false; }
+    });
+  }
+});
+</script>
+{% endblock %}
