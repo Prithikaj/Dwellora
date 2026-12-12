@@ -1,0 +1,174 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Bulk Employee Import{% endblock %}
+
+{% block extra_css %}
+<style>
+.step-badge{width:28px;height:28px;border-radius:50%;background:var(--dw-primary);color:#fff;font-size:.8rem;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.step-badge.done{background:var(--dw-success)}
+.dw-preview-table{font-size:.78rem}
+.row-valid{background:#f0fdf4}
+.row-invalid{background:#fef2f2}
+.error-list{font-size:.72rem;color:#b91c1c;padding-left:1rem;margin:0}
+.dw-spinner{width:1.6rem;height:1.6rem;border:2px solid var(--dw-gray-200);border-top-color:var(--dw-primary);border-radius:50%;animation:spin .7s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+{% endblock %}
+
+{% block admin_content %}
+<div class="d-flex align-items-start justify-content-between mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-file-earmark-excel text-success me-2"></i>Bulk Employee Import</h4>
+    <p class="text-muted small mb-0">Upload an Excel file to import multiple employees at once.</p>
+  </div>
+  <a href="/api/employees/import/template" class="btn btn-outline-success btn-sm">
+    <i class="bi bi-download me-1"></i>Download Template
+  </a>
+</div>
+
+<div id="step1" class="dw-card p-4 mb-3">
+  <div class="d-flex align-items-center gap-2 mb-3">
+    <div class="step-badge" id="s1">1</div>
+    <span class="fw-semibold">Upload Excel File</span>
+  </div>
+  <input type="file" id="file-input" accept=".xlsx,.xls" class="form-control form-control-sm mb-2" style="max-width:400px">
+  <div id="upload-err" class="alert alert-danger d-none small mt-2"></div>
+  <button class="btn btn-primary btn-sm" id="btn-upload">
+    <i class="bi bi-cloud-upload me-1"></i>Validate File
+  </button>
+</div>
+
+<div id="step2" class="d-none">
+  <div class="dw-card p-4 mb-3">
+    <div class="d-flex align-items-center gap-2 mb-3">
+      <div class="step-badge" id="s2">2</div>
+      <span class="fw-semibold">Review Preview</span>
+      <span id="preview-counts" class="text-muted small ms-2"></span>
+    </div>
+    <div id="preview-area" class="table-responsive dw-preview-table mb-3"></div>
+    <div id="confirm-area" class="d-none">
+      <div class="alert alert-warning small">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        Only <strong id="valid-count-label">0</strong> valid rows will be imported.
+        Invalid rows are skipped. This action cannot be undone.
+      </div>
+      <button class="btn btn-success" id="btn-confirm">
+        <i class="bi bi-check2-circle me-1"></i>Confirm Import
+      </button>
+      <button class="btn btn-outline-secondary ms-2" id="btn-reset">Start Over</button>
+    </div>
+  </div>
+</div>
+
+<div id="step3" class="d-none dw-card p-4">
+  <div class="d-flex align-items-center gap-2 mb-2">
+    <div class="step-badge done" id="s3"><i class="bi bi-check2"></i></div>
+    <span class="fw-semibold">Import Complete</span>
+  </div>
+  <div id="import-result"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let _validRows = [];
+let _parseResult = null;
+
+document.getElementById("btn-upload").addEventListener("click", async () => {
+  const fileInput = document.getElementById("file-input");
+  const errBox    = document.getElementById("upload-err");
+  errBox.classList.add("d-none");
+  if (!fileInput.files.length) { errBox.textContent="Please select a file."; errBox.classList.remove("d-none"); return; }
+  const btn = document.getElementById("btn-upload");
+  btn.disabled=true; btn.innerHTML='<div class="dw-spinner"></div> Validating…';
+
+  const fd = new FormData();
+  fd.append("file", fileInput.files[0]);
+  try {
+    const r = await fetch("/api/employees/import/parse", { method:"POST", body:fd });
+    const data = await r.json();
+    if (!r.ok) { errBox.textContent=data.error||"Parse failed."; errBox.classList.remove("d-none"); return; }
+    _parseResult = data;
+    _validRows   = data.valid_rows;
+    renderPreview(data);
+    document.getElementById("step2").classList.remove("d-none");
+    document.getElementById("step2").scrollIntoView({behavior:"smooth"});
+  } catch(e){ errBox.textContent="Network error."; errBox.classList.remove("d-none"); }
+  finally { btn.disabled=false; btn.innerHTML='<i class="bi bi-cloud-upload me-1"></i>Validate File'; }
+});
+
+function renderPreview(data) {
+  const area = document.getElementById("preview-area");
+  document.getElementById("preview-counts").textContent =
+    `${data.valid_count} valid, ${data.invalid_count} invalid of ${data.total} rows`;
+  document.getElementById("valid-count-label").textContent = data.valid_count;
+
+  const headers = ["Row","Code","Name","Email","Gender","Department","Contract End","Status/Errors"];
+  let html = `<table class="table table-sm mb-0"><thead class="table-light"><tr>${headers.map(h=>`<th class="small">${h}</th>`).join("")}</tr></thead><tbody>`;
+
+  for (const r of data.valid_rows) {
+    const d = r.data;
+    html += `<tr class="row-valid">
+      <td class="small text-muted">${r.row}</td>
+      <td class="small fw-semibold">${d.employee_code||""}</td>
+      <td class="small">${d.full_name||""}</td>
+      <td class="small">${d.email||""}</td>
+      <td class="small">${d.gender||""}</td>
+      <td class="small">${d.department||""}</td>
+      <td class="small">${d.contract_end_date||""}</td>
+      <td><span class="badge bg-success-subtle text-success border">Valid</span></td>
+    </tr>`;
+  }
+  for (const r of data.invalid_rows) {
+    const d = r.data;
+    html += `<tr class="row-invalid">
+      <td class="small text-muted">${r.row}</td>
+      <td class="small">${d.employee_code||""}</td>
+      <td class="small">${d.full_name||""}</td>
+      <td class="small">${d.email||""}</td>
+      <td class="small">${d.gender||""}</td>
+      <td class="small">${d.department||""}</td>
+      <td class="small">${d.contract_end_date||""}</td>
+      <td><span class="badge bg-danger-subtle text-danger border">Invalid</span>
+        <ul class="error-list mt-1">${r.errors.map(e=>`<li>${e}</li>`).join("")}</ul>
+      </td>
+    </tr>`;
+  }
+  html += "</tbody></table>";
+  area.innerHTML = html;
+  if (data.valid_count > 0) {
+    document.getElementById("confirm-area").classList.remove("d-none");
+  }
+}
+
+document.getElementById("btn-confirm").addEventListener("click", async () => {
+  const btn = document.getElementById("btn-confirm");
+  btn.disabled=true; btn.innerHTML='<div class="dw-spinner"></div> Importing…';
+  try {
+    const r = await fetch("/api/employees/import/confirm", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({valid_rows: _validRows}),
+    });
+    const data = await r.json();
+    document.getElementById("step3").classList.remove("d-none");
+    document.getElementById("step3").scrollIntoView({behavior:"smooth"});
+    if (r.ok) {
+      document.getElementById("import-result").innerHTML =
+        `<div class="alert alert-success"><i class="bi bi-check-circle me-2"></i><strong>${data.imported}</strong> employees imported successfully.</div>`;
+    } else {
+      document.getElementById("import-result").innerHTML =
+        `<div class="alert alert-danger">${data.error||"Import failed."}</div>`;
+    }
+  } catch(e){
+    document.getElementById("import-result").innerHTML =
+      `<div class="alert alert-danger">Network error.</div>`;
+  } finally { btn.disabled=false; }
+});
+
+document.getElementById("btn-reset").addEventListener("click", () => {
+  document.getElementById("file-input").value="";
+  document.getElementById("step2").classList.add("d-none");
+  document.getElementById("step3").classList.add("d-none");
+  _validRows=[]; _parseResult=null;
+});
+</script>
+{% endblock %}

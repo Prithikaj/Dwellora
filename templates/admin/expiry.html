@@ -1,0 +1,153 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Document Expiry Alerts{% endblock %}
+
+{% block extra_css %}
+<style>
+.expired{background:#fef2f2}.expiring-7{background:#fff7ed}.expiring-30{background:#fffbeb}
+</style>
+{% endblock %}
+
+{% block admin_content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-calendar-x text-danger me-2"></i>Document Expiry Alerts</h4>
+    <p class="text-muted small mb-0">Documents expired or expiring within 60 days.</p>
+  </div>
+  <button class="btn btn-warning btn-sm" id="btn-process">
+    <i class="bi bi-bell-fill me-1"></i>Send Reminders Now
+  </button>
+</div>
+
+<div id="proc-result" class="d-none alert alert-success small mb-3"></div>
+
+<!-- Filter bar -->
+<div class="dw-filter-bar mb-3 d-flex flex-wrap gap-2 align-items-end p-3 bg-white border rounded">
+  <div>
+    <label class="form-label small fw-semibold mb-1">Days ahead</label>
+    <select id="f-days" class="form-select form-select-sm" style="width:100px">
+      <option value="7">7</option>
+      <option value="15">15</option>
+      <option value="30">30</option>
+      <option value="60" selected>60</option>
+      <option value="365">365</option>
+    </select>
+  </div>
+  <div>
+    <label class="form-label small fw-semibold mb-1">Doc Type</label>
+    <select id="f-type" class="form-select form-select-sm" style="width:120px">
+      <option value="">All</option>
+      <option value="visa">Visa</option>
+      <option value="id">ID</option>
+      <option value="contract">Contract</option>
+      <option value="passport">Passport</option>
+    </select>
+  </div>
+  <div>
+    <label class="form-label small fw-semibold mb-1">Include Expired</label>
+    <select id="f-expired" class="form-select form-select-sm" style="width:100px">
+      <option value="true">Yes</option>
+      <option value="false">No</option>
+    </select>
+  </div>
+  <button class="btn btn-primary btn-sm align-self-end" id="btn-filter">Apply</button>
+</div>
+
+<div id="table-area">
+  {% include 'admin/_expiry_table.html' ignore missing %}
+  <div class="dw-card p-0 overflow-hidden">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0" id="expiry-table">
+        <thead class="table-light">
+          <tr>
+            <th class="small ps-3">Employee</th>
+            <th class="small">Code</th>
+            <th class="small">Department</th>
+            <th class="small">Document</th>
+            <th class="small">Expiry Date</th>
+            <th class="small">Days Left</th>
+            <th class="small">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in documents %}
+          <tr class="{% if d.days_left < 0 %}expired{% elif d.days_left <= 7 %}expiring-7{% elif d.days_left <= 30 %}expiring-30{% endif %}">
+            <td class="ps-3 small fw-semibold">{{ d.full_name }}</td>
+            <td class="small text-muted">{{ d.employee_code }}</td>
+            <td class="small">{{ d.department or '—' }}</td>
+            <td class="small text-capitalize">{{ d.document_type }}</td>
+            <td class="small text-nowrap">{{ d.expiry_date }}</td>
+            <td class="small fw-bold {% if d.days_left < 0 %}text-danger{% elif d.days_left <= 7 %}text-warning{% else %}text-muted{% endif %}">
+              {% if d.days_left < 0 %}Expired {{ d.days_left|abs }} day(s) ago
+              {% elif d.days_left == 0 %}Expires today
+              {% else %}{{ d.days_left }} days{% endif %}
+            </td>
+            <td>
+              {% if d.days_left < 0 %}<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Expired</span>
+              {% elif d.days_left <= 7 %}<span class="badge bg-warning-subtle text-warning border border-warning-subtle">Critical</span>
+              {% elif d.days_left <= 30 %}<span class="badge bg-info-subtle text-info border border-info-subtle">Soon</span>
+              {% else %}<span class="badge bg-secondary-subtle text-secondary">Upcoming</span>{% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="text-center text-muted py-4">No expiring documents found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById("btn-process").addEventListener("click", async () => {
+  const btn = document.getElementById("btn-process");
+  btn.disabled=true;
+  const r = await fetch("/api/expiry/process", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({})});
+  const d = await r.json();
+  const el = document.getElementById("proc-result");
+  el.textContent = r.ok
+    ? `Reminders processed: ${d.sent} sent, ${d.skipped} skipped.`
+    : (d.error||"Failed.");
+  el.classList.remove("d-none");
+  btn.disabled=false;
+});
+
+document.getElementById("btn-filter").addEventListener("click", async () => {
+  const days    = document.getElementById("f-days").value;
+  const docType = document.getElementById("f-type").value;
+  const expired = document.getElementById("f-expired").value;
+  const qs = new URLSearchParams({days, include_expired: expired});
+  if (docType) qs.set("doc_type", docType);
+  const r = await fetch("/api/expiry?" + qs);
+  const data = await r.json();
+  renderTable(data.documents || []);
+});
+
+function renderTable(docs) {
+  const tbody = document.getElementById("expiry-table").querySelector("tbody");
+  if (!docs.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">No expiring documents.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = docs.map(d => {
+    const cls = d.days_left < 0 ? "expired" : d.days_left <= 7 ? "expiring-7" : d.days_left <= 30 ? "expiring-30" : "";
+    const dl  = d.days_left < 0 ? `Expired ${Math.abs(d.days_left)}d ago` : d.days_left === 0 ? "Today" : `${d.days_left}d`;
+    const badge = d.days_left < 0
+      ? `<span class="badge bg-danger-subtle text-danger border">Expired</span>`
+      : d.days_left <= 7
+        ? `<span class="badge bg-warning-subtle text-warning border">Critical</span>`
+        : `<span class="badge bg-secondary-subtle text-secondary">Upcoming</span>`;
+    return `<tr class="${cls}">
+      <td class="ps-3 small fw-semibold">${d.full_name}</td>
+      <td class="small text-muted">${d.employee_code}</td>
+      <td class="small">${d.department||"—"}</td>
+      <td class="small text-capitalize">${d.document_type}</td>
+      <td class="small text-nowrap">${d.expiry_date}</td>
+      <td class="small fw-bold ${d.days_left<0?"text-danger":d.days_left<=7?"text-warning":"text-muted"}">${dl}</td>
+      <td>${badge}</td>
+    </tr>`;
+  }).join("");
+}
+</script>
+{% endblock %}

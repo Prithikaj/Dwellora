@@ -65,9 +65,15 @@
         </a>
       </li>
       <li class="nav-item">
-        <a href="{{ url_for('analytics.manager_analytics_page') }}"
-           class="dw-sidebar-link {% if request.endpoint == 'analytics.manager_analytics_page' %}active{% endif %}">
-          <i class="bi bi-bar-chart-line"></i> Analytics
+        <a href="{{ url_for('agent.assistant_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'agent.assistant_page' %}active{% endif %}">
+          <i class="bi bi-robot"></i> AI Assistant
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('maintenance.manager_qr_list') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'maintenance.manager_qr_list' %}active{% endif %}">
+          <i class="bi bi-qr-code"></i> Room QR Codes
         </a>
       </li>
       <li class="nav-item">

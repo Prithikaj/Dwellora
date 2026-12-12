@@ -46,6 +46,7 @@ from werkzeug.utils import secure_filename
 
 from app.services import maintenance_service as svc
 from app.services.inventory_service import list_buildings
+from app.extensions import db
 from utils.auth import admin_required, manager_required, resident_required, log_audit
 
 maintenance_bp = Blueprint("maintenance", __name__)
@@ -490,3 +491,120 @@ def resident_raise_form():
                     "appliance", "cleaning", "structural", "other"],
         PRIORITIES=["low", "medium", "high", "urgent"],
     )
+
+
+# --------------------------------------------------------------------------- #
+# QR code routes (Phase 18)                                                   #
+# --------------------------------------------------------------------------- #
+
+@maintenance_bp.get("/maintenance/room")
+@resident_required
+def resident_raise_qr():
+    """
+    GET /maintenance/room?token=<signed_token>
+
+    QR code scan landing page — validates token, verifies resident is
+    authorized for that room, pre-fills the raise form.
+    """
+    from app.services.qr_service import verify_room_token
+    from app.models.building import Room
+
+    token   = request.args.get("token", "")
+    room_id = verify_room_token(token)
+    if room_id is None:
+        return render_template(
+            "resident/qr_invalid.html",
+            message="This QR code is invalid or has expired."
+        ), 400
+
+    room = db.session.get(Room, room_id)
+    if room is None:
+        return render_template(
+            "resident/qr_invalid.html",
+            message="Room not found."
+        ), 404
+
+    # Verify the resident is allocated to this room
+    from datetime import date
+    from sqlalchemy import or_
+    from app.models.allocation import Allocation
+
+    emp = current_user.employee
+    if emp:
+        today = date.today()
+        alloc = (
+            db.session.query(Allocation)
+            .join(__import__('app.models.building', fromlist=['Bed']).Bed,
+                  __import__('app.models.building', fromlist=['Bed']).Bed.id == Allocation.bed_id)
+            .join(Room, Room.id == __import__('app.models.building', fromlist=['Bed']).Bed.room_id)
+            .filter(
+                Allocation.employee_id == emp.id,
+                Room.id == room_id,
+                Allocation.status.in_(["confirmed", "checked_in"]),
+                Allocation.check_in_date <= today,
+                or_(
+                    Allocation.check_out_date.is_(None),
+                    Allocation.check_out_date >= today,
+                ),
+            )
+            .first()
+        )
+        if alloc is None and current_user.role == "resident":
+            return render_template(
+                "resident/qr_invalid.html",
+                message="You are not authorized to raise a request for this room."
+            ), 403
+
+    return render_template(
+        "resident/maintenance_raise.html",
+        room=room,
+        CATEGORIES=["electrical", "plumbing", "hvac", "furniture",
+                    "appliance", "cleaning", "structural", "other"],
+        PRIORITIES=["low", "medium", "high", "urgent"],
+    )
+
+
+@maintenance_bp.get("/api/rooms/<int:room_id>/qr.png")
+@manager_required
+def api_room_qr_png(room_id: int):
+    """GET /api/rooms/<id>/qr.png — download PNG QR code."""
+    from app.services.qr_service import generate_qr_png_bytes
+    from flask import Response
+    from app.models.building import Room
+    if db.session.get(Room, room_id) is None:
+        return _err("Room not found.", 404)
+    png = generate_qr_png_bytes(room_id)
+    return Response(png, mimetype="image/png",
+                    headers={"Content-Disposition":
+                             f"attachment; filename=room_{room_id}_qr.png"})
+
+
+@maintenance_bp.get("/api/rooms/<int:room_id>/qr.svg")
+@manager_required
+def api_room_qr_svg(room_id: int):
+    """GET /api/rooms/<id>/qr.svg — download SVG QR code."""
+    from app.services.qr_service import generate_qr_svg_bytes
+    from flask import Response
+    from app.models.building import Room
+    if db.session.get(Room, room_id) is None:
+        return _err("Room not found.", 404)
+    svg = generate_qr_svg_bytes(room_id)
+    return Response(svg, mimetype="image/svg+xml",
+                    headers={"Content-Disposition":
+                             f"attachment; filename=room_{room_id}_qr.svg"})
+
+
+@maintenance_bp.get("/maintenance/rooms/qr")
+@manager_required
+def manager_qr_list():
+    """Manager view: list rooms with QR download links."""
+    from app.models.building import Room, Floor, Building
+    rooms = (
+        db.session.query(Room, Floor, Building)
+        .join(Floor,    Floor.id    == Room.floor_id)
+        .join(Building, Building.id == Floor.building_id)
+        .filter(Building.is_active == True, Room.status == "active")  # noqa
+        .order_by(Building.building_name, Floor.floor_number, Room.room_number)
+        .all()
+    )
+    return render_template("manager/qr_list.html", rooms=rooms)
