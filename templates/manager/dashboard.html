@@ -1,0 +1,100 @@
+{% extends "manager/base_manager.html" %}
+{% block title %}Manager Dashboard{% endblock %}
+
+{% block manager_content %}
+<div class="d-flex align-items-center justify-content-between mb-4">
+  <div>
+    <h4 class="fw-bold mb-0">Dashboard</h4>
+    <p class="text-muted small mb-0">Operations overview — live data</p>
+  </div>
+</div>
+
+<!-- Stat cards -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="dw-stat-card">
+      <div class="dw-stat-icon bg-primary bg-opacity-10 text-primary">
+        <i class="bi bi-people-fill"></i>
+      </div>
+      <div>
+        <div class="dw-stat-number">{{ stats.total_residents }}</div>
+        <div class="dw-stat-label">Total Residents</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="dw-stat-card">
+      <div class="dw-stat-icon bg-warning bg-opacity-10 text-warning">
+        <i class="bi bi-clock-history"></i>
+      </div>
+      <div>
+        <div class="dw-stat-number">{{ stats.pending_requests }}</div>
+        <div class="dw-stat-label">Pending Requests</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="dw-stat-card">
+      <div class="dw-stat-icon bg-danger bg-opacity-10 text-danger">
+        <i class="bi bi-tools"></i>
+      </div>
+      <div>
+        <div class="dw-stat-number">{{ stats.open_maintenance }}</div>
+        <div class="dw-stat-label">Open Maintenance</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="dw-stat-card">
+      <div class="dw-stat-icon bg-success bg-opacity-10 text-success">
+        <i class="bi bi-house-check"></i>
+      </div>
+      <div>
+        <div class="dw-stat-number">{{ stats.available_beds }}</div>
+        <div class="dw-stat-label">Available Beds</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent allocation requests -->
+<div class="dw-card p-3">
+  <div class="d-flex align-items-center justify-content-between mb-3">
+    <h6 class="fw-bold mb-0"><i class="bi bi-inbox me-2 text-warning"></i>Recent Allocation Requests</h6>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="small">Employee</th>
+          <th class="small">Room Type</th>
+          <th class="small">Check-in</th>
+          <th class="small">Status</th>
+          <th class="small">Submitted</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for req in recent_requests %}
+        <tr>
+          <td class="small fw-semibold">{{ req.employee.full_name }}</td>
+          <td class="small text-muted">{{ req.requested_room_type|capitalize if req.requested_room_type else '—' }}</td>
+          <td class="small text-muted">{{ req.requested_check_in or '—' }}</td>
+          <td>
+            <span class="badge
+              {% if req.status == 'pending' %}bg-warning-subtle text-warning border border-warning-subtle
+              {% elif req.status == 'approved' %}bg-success-subtle text-success border border-success-subtle
+              {% elif req.status == 'rejected' %}bg-danger-subtle text-danger border border-danger-subtle
+              {% else %}bg-secondary-subtle text-secondary{% endif %}">
+              {{ req.status|capitalize }}
+            </span>
+          </td>
+          <td class="small text-muted text-nowrap">{{ req.created_at.strftime('%d %b %Y') if req.created_at else '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center text-muted small py-3">No allocation requests yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

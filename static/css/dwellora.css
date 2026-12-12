@@ -334,3 +334,227 @@ img { max-width: 100%; height: auto; }
   .dw-hero-title { font-size: 2rem; }
   .dw-feature-card { padding: 1rem; }
 }
+
+/* ============================================================
+   dwellora — Portal Layout (Phase 3)
+   Sidebar + main content shell for all three portals
+   ============================================================ */
+
+/* ---- Portal shell ----------------------------------------- */
+.dw-portal-layout {
+  display: flex;
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+/* ---- Sidebar ---------------------------------------------- */
+.dw-sidebar {
+  width: 260px;
+  min-width: 260px;
+  background: var(--dw-gray-900);
+  flex-shrink: 0;
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 100vh;
+  overflow-y: auto;
+  z-index: 1030;
+  transition: transform .25s ease;
+}
+
+.dw-sidebar-header {
+  padding: 1.25rem 1rem;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+}
+
+.dw-sidebar-user {
+  padding: .75rem 1rem;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+  margin-bottom: .5rem;
+}
+
+.dw-sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .55rem .9rem;
+  border-radius: var(--dw-radius-sm);
+  color: rgba(255,255,255,.7);
+  font-size: .875rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background var(--dw-transition), color var(--dw-transition);
+  margin-bottom: 2px;
+}
+.dw-sidebar-link:hover {
+  background: rgba(255,255,255,.08);
+  color: #fff;
+}
+.dw-sidebar-link.active {
+  background: var(--dw-primary);
+  color: #fff;
+}
+.dw-sidebar-link i {
+  width: 18px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+/* ---- Main content ----------------------------------------- */
+.dw-main-content {
+  flex: 1;
+  margin-left: 260px;
+  min-height: 100vh;
+  background: var(--dw-gray-50);
+  display: flex;
+  flex-direction: column;
+}
+
+.dw-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  min-height: 56px;
+}
+
+/* ---- Stat cards ------------------------------------------- */
+.dw-stat-card {
+  background: #fff;
+  border: 1px solid var(--dw-gray-200);
+  border-radius: var(--dw-radius);
+  padding: 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  box-shadow: var(--dw-shadow-sm);
+  transition: transform var(--dw-transition), box-shadow var(--dw-transition);
+}
+.dw-stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--dw-shadow);
+}
+
+.dw-stat-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--dw-radius);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  flex-shrink: 0;
+}
+
+.dw-stat-number {
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--dw-gray-900);
+}
+
+.dw-stat-label {
+  font-size: .78rem;
+  color: var(--dw-gray-600);
+  font-weight: 500;
+  margin-top: .2rem;
+}
+
+/* ---- Role badges ------------------------------------------ */
+.dw-role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: .2em .6em;
+  border-radius: 999px;
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .3px;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+.dw-role-admin    { background: rgba(37,99,235,.12);  color: var(--dw-primary); border: 1px solid rgba(37,99,235,.25); }
+.dw-role-manager  { background: rgba(22,163,74,.12);  color: var(--dw-success); border: 1px solid rgba(22,163,74,.25); }
+.dw-role-resident { background: rgba(8,145,178,.12);  color: var(--dw-info);    border: 1px solid rgba(8,145,178,.25); }
+
+/* ---- Avatar circle ---------------------------------------- */
+.dw-avatar-circle {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--dw-primary);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: .95rem;
+  flex-shrink: 0;
+}
+.dw-avatar-lg {
+  width: 56px;
+  height: 56px;
+  font-size: 1.3rem;
+}
+
+/* ---- Login page ------------------------------------------- */
+.dw-login-bg {
+  min-height: calc(100vh - 70px);
+  background: linear-gradient(135deg, var(--dw-gray-900) 0%, #1e3a5f 60%, #0c4a6e 100%);
+}
+
+.dw-login-brand-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--dw-radius-lg);
+  background: rgba(6,182,212,.2);
+  color: var(--dw-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem;
+  margin: 0 auto;
+  border: 1px solid rgba(6,182,212,.35);
+}
+
+.dw-login-brand-name {
+  font-size: 2rem;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: -.5px;
+}
+
+.dw-login-card {
+  background: #fff;
+  border-radius: var(--dw-radius-lg);
+  border: none;
+}
+
+.dw-demo-hint {
+  background: rgba(255,255,255,.07);
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: var(--dw-radius);
+  backdrop-filter: blur(4px);
+}
+.dw-demo-hint .text-muted { color: rgba(255,255,255,.5) !important; }
+
+.dw-cred-row {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+  color: rgba(255,255,255,.8);
+}
+
+/* ---- Responsive sidebar ----------------------------------- */
+@media (max-width: 991.98px) {
+  .dw-sidebar {
+    transform: translateX(-100%);
+  }
+  .dw-sidebar-open {
+    transform: translateX(0);
+  }
+  .dw-main-content {
+    margin-left: 0;
+  }
+}

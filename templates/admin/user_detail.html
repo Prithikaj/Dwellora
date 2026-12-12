@@ -1,0 +1,87 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}User — {{ user.full_name }}{% endblock %}
+
+{% block admin_content %}
+<div class="d-flex align-items-center gap-3 mb-4">
+  <a href="{{ url_for('admin.user_list') }}" class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-arrow-left"></i>
+  </a>
+  <div>
+    <h4 class="fw-bold mb-0">{{ user.full_name }}</h4>
+    <p class="text-muted small mb-0">User ID #{{ user.id }}</p>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="dw-card p-4">
+      <div class="d-flex align-items-center gap-3 mb-4">
+        <div class="dw-avatar-circle dw-avatar-lg">{{ user.full_name[0]|upper }}</div>
+        <div>
+          <div class="fw-bold">{{ user.full_name }}</div>
+          <div class="text-muted small">{{ user.email }}</div>
+          <span class="dw-role-badge dw-role-{{ user.role }} mt-1 d-inline-block">{{ user.role|capitalize }}</span>
+        </div>
+      </div>
+
+      <table class="table table-sm table-borderless">
+        <tbody>
+          <tr><th class="text-muted small fw-normal" style="width:40%">Status</th>
+            <td>
+              {% if user.is_active %}
+                <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+              {% else %}
+                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Inactive</span>
+              {% endif %}
+            </td>
+          </tr>
+          <tr><th class="text-muted small fw-normal">Created</th>
+            <td class="small">{{ user.created_at.strftime('%d %b %Y, %H:%M') if user.created_at else '—' }}</td>
+          </tr>
+          <tr><th class="text-muted small fw-normal">Updated</th>
+            <td class="small">{{ user.updated_at.strftime('%d %b %Y, %H:%M') if user.updated_at else '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- Toggle active / deactivate -->
+      <form method="POST" action="{{ url_for('admin.toggle_user_active', user_id=user.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if user.is_active %}
+          <button type="submit" class="btn btn-sm btn-outline-danger w-100"
+            onclick="return confirm('Deactivate {{ user.full_name }}? They will not be able to log in.')">
+            <i class="bi bi-person-x me-2"></i>Deactivate Account
+          </button>
+        {% else %}
+          <button type="submit" class="btn btn-sm btn-outline-success w-100">
+            <i class="bi bi-person-check me-2"></i>Activate Account
+          </button>
+        {% endif %}
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    {% if user.employee %}
+    <div class="dw-card p-4">
+      <h6 class="fw-bold mb-3"><i class="bi bi-person-badge me-2 text-primary"></i>Employee Profile</h6>
+      <table class="table table-sm table-borderless">
+        <tbody>
+          <tr><th class="text-muted small fw-normal" style="width:40%">Employee Code</th><td class="small fw-semibold">{{ user.employee.employee_code }}</td></tr>
+          <tr><th class="text-muted small fw-normal">Department</th><td class="small">{{ user.employee.department or '—' }}</td></tr>
+          <tr><th class="text-muted small fw-normal">Designation</th><td class="small">{{ user.employee.designation or '—' }}</td></tr>
+          <tr><th class="text-muted small fw-normal">Worksite</th><td class="small">{{ user.employee.worksite or '—' }}</td></tr>
+          <tr><th class="text-muted small fw-normal">Gender</th><td class="small">{{ user.employee.gender|capitalize }}</td></tr>
+          <tr><th class="text-muted small fw-normal">Contract End</th><td class="small">{{ user.employee.contract_end_date or '—' }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="dw-card p-4 text-center text-muted">
+      <i class="bi bi-person-badge fs-2 d-block mb-2 opacity-25"></i>
+      <p class="small mb-0">No employee profile linked to this account.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

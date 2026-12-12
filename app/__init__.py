@@ -7,9 +7,9 @@ import logging
 import sys
 from logging.handlers import RotatingFileHandler
 
-from flask import Flask, jsonify, render_template
+from flask import Flask, jsonify, render_template, redirect, url_for
 
-from app.extensions import db, migrate, limiter
+from app.extensions import db, migrate, limiter, login_manager, csrf
 from app.config import config_map
 
 
@@ -42,6 +42,8 @@ def create_app(config_name: str = "development") -> Flask:
     db.init_app(app)
     migrate.init_app(app, db)
     limiter.init_app(app)
+    login_manager.init_app(app)
+    csrf.init_app(app)
 
     # ------------------------------------------------------------------ #
     # Logging                                                              #
@@ -49,9 +51,14 @@ def create_app(config_name: str = "development") -> Flask:
     _configure_logging(app)
 
     # ------------------------------------------------------------------ #
-    # Models (must be imported before migrate so Alembic detects tables) #
+    # Models (must be imported before migrate so Alembic detects tables)  #
     # ------------------------------------------------------------------ #
     _import_models()
+
+    # ------------------------------------------------------------------ #
+    # Login manager user loader                                            #
+    # ------------------------------------------------------------------ #
+    _register_login_manager(app)
 
     # ------------------------------------------------------------------ #
     # Blueprints                                                           #
@@ -79,12 +86,10 @@ def _configure_logging(app: Flask) -> None:
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
-    # Console handler
     console_handler = logging.StreamHandler(sys.stdout)
     console_handler.setFormatter(formatter)
     console_handler.setLevel(log_level)
 
-    # Rotating file handler (10 MB × 5 backups)
     file_handler = RotatingFileHandler(
         "dwellora.log", maxBytes=10 * 1024 * 1024, backupCount=5
     )
@@ -95,26 +100,51 @@ def _configure_logging(app: Flask) -> None:
     app.logger.addHandler(console_handler)
     app.logger.addHandler(file_handler)
 
-    # Silence noisy Werkzeug request logs in production
     if not app.config.get("DEBUG"):
         logging.getLogger("werkzeug").setLevel(logging.WARNING)
+
+
+def _import_models() -> None:
+    """Import all models so Alembic can discover every table."""
+    import app.models  # noqa: F401
+
+
+def _register_login_manager(app: Flask) -> None:
+    """Register the Flask-Login user loader callback."""
+    from app.models.user import User
+
+    # In testing, relax session protection to prevent cross-client bleed
+    if app.config.get("TESTING"):
+        login_manager.session_protection = "basic"
+
+    @login_manager.user_loader
+    def load_user(user_id: str):
+        return db.session.get(User, int(user_id))
+
+    @login_manager.unauthorized_handler
+    def unauthorized():
+        from flask import request, flash
+        if request.path.startswith("/api/"):
+            return jsonify(error="Authentication required"), 401
+        flash("Please sign in to access this page.", "warning")
+        return redirect(url_for("auth.login", next=request.path))
 
 
 def _register_blueprints(app: Flask) -> None:
     """Import and register all application blueprints."""
     from app.routes.main import main_bp
     from app.routes.health import health_bp
+    from app.routes.auth import auth_bp
+    from app.routes.admin import admin_bp
+    from app.routes.manager import manager_bp
+    from app.routes.resident import resident_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(health_bp)
-
-
-def _import_models() -> None:
-    """
-    Import all models so Alembic can discover every table.
-    Called once inside create_app after extensions are bound.
-    """
-    import app.models  # noqa: F401
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(admin_bp)
+    app.register_blueprint(manager_bp)
+    app.register_blueprint(resident_bp)
 
 
 def _register_error_handlers(app: Flask) -> None:

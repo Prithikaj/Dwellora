@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="dw-portal-layout">
+
+  <!-- SIDEBAR -->
+  <nav class="dw-sidebar d-flex flex-column" id="residentSidebar">
+
+    <div class="dw-sidebar-header">
+      <span class="dw-brand-name text-white">dwell<span class="dw-brand-accent">ora</span></span>
+      <span class="dw-role-badge dw-role-resident ms-2">Resident</span>
+    </div>
+
+    <div class="dw-sidebar-user">
+      <div class="d-flex align-items-center gap-2">
+        <div class="dw-avatar-circle">{{ current_user.full_name[0]|upper }}</div>
+        <div class="overflow-hidden">
+          <div class="text-white fw-semibold small text-truncate">{{ current_user.full_name }}</div>
+          <div class="text-muted small text-truncate">{{ current_user.email }}</div>
+        </div>
+      </div>
+    </div>
+
+    <ul class="nav flex-column flex-grow-1 px-2 py-2">
+      <li class="nav-item">
+        <a href="{{ url_for('resident.dashboard') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'resident.dashboard' %}active{% endif %}">
+          <i class="bi bi-house-heart"></i> Dashboard
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="#" class="dw-sidebar-link text-muted" title="Coming in Phase 4">
+          <i class="bi bi-house-door"></i> My Room
+          <span class="badge bg-secondary ms-auto" style="font-size:.6rem;">Soon</span>
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="#" class="dw-sidebar-link text-muted" title="Coming in Phase 5">
+          <i class="bi bi-tools"></i> Maintenance
+          <span class="badge bg-secondary ms-auto" style="font-size:.6rem;">Soon</span>
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="#" class="dw-sidebar-link text-muted" title="Coming in Phase 6">
+          <i class="bi bi-receipt"></i> Statements
+          <span class="badge bg-secondary ms-auto" style="font-size:.6rem;">Soon</span>
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('auth.change_password_view') }}" class="dw-sidebar-link">
+          <i class="bi bi-shield-lock"></i> Change Password
+        </a>
+      </li>
+    </ul>
+
+    <div class="px-2 py-3 border-top border-secondary">
+      <a href="{{ url_for('auth.logout') }}" class="dw-sidebar-link text-danger">
+        <i class="bi bi-box-arrow-left"></i> Sign Out
+      </a>
+    </div>
+  </nav>
+
+  <!-- MAIN CONTENT -->
+  <div class="dw-main-content">
+    <div class="dw-topbar d-flex align-items-center justify-content-between px-4 py-2 bg-white border-bottom shadow-sm">
+      <button class="btn btn-sm btn-outline-secondary d-lg-none" onclick="toggleResidentSidebar()">
+        <i class="bi bi-list fs-5"></i>
+      </button>
+      <div class="d-flex align-items-center gap-2 ms-auto">
+        <span class="dw-role-badge dw-role-resident">My Portal</span>
+        <span class="text-muted small">{{ current_user.full_name }}</span>
+        <a href="{{ url_for('auth.logout') }}" class="btn btn-sm btn-outline-danger">
+          <i class="bi bi-box-arrow-right"></i>
+        </a>
+      </div>
+    </div>
+
+    <div class="p-4">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            {% set bs_class = 'success' if category == 'success' else 'danger' if category == 'error' else 'warning' if category == 'warning' else 'info' %}
+            <div class="alert alert-{{ bs_class }} alert-dismissible fade show" role="alert">
+              {{ message }}
+              <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      {% block resident_content %}{% endblock %}
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function toggleResidentSidebar() {
+  document.getElementById('residentSidebar').classList.toggle('dw-sidebar-open');
+}
+</script>
+{% endblock %}

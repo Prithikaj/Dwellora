@@ -94,6 +94,10 @@ class TestingConfig(BaseConfig):
 
     # Keep rate limiter from interfering with tests
     RATELIMIT_ENABLED: bool = False
+    RATELIMIT_STORAGE_URI: str = "memory://"
+
+    # Relax session protection so test clients don't share session state
+    SESSION_PROTECTION: str = "basic"
 
     @staticmethod
     def init_app(app) -> None:

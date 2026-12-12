@@ -1,0 +1,135 @@
+{% extends "resident/base_resident.html" %}
+{% block title %}My Dashboard{% endblock %}
+
+{% block resident_content %}
+<div class="mb-4">
+  <h4 class="fw-bold mb-0">Welcome, {{ current_user.full_name.split()[0] }}</h4>
+  <p class="text-muted small mb-0">Your accommodation overview</p>
+</div>
+
+<div class="row g-3 mb-4">
+
+  <!-- Current allocation -->
+  <div class="col-lg-6">
+    <div class="dw-card p-4 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-house-heart me-2 text-primary"></i>Current Accommodation</h6>
+
+      {% if current_allocation %}
+        {% set bed  = current_allocation.bed %}
+        {% set room = bed.room if bed else None %}
+        {% set floor = room.floor if room else None %}
+        {% set bldg  = floor.building if floor else None %}
+
+        <div class="d-flex align-items-start gap-3 mb-3">
+          <div class="dw-stat-icon bg-primary bg-opacity-10 text-primary flex-shrink-0">
+            <i class="bi bi-house-fill fs-4"></i>
+          </div>
+          <div>
+            <div class="fw-bold">{{ bldg.building_name if bldg else 'N/A' }}</div>
+            <div class="text-muted small">
+              {{ floor.floor_name if floor else '' }} —
+              Room {{ room.room_number if room else 'N/A' }}
+              ({{ room.room_type|capitalize if room else '' }})
+            </div>
+            <div class="text-muted small">Bed {{ bed.bed_number if bed else 'N/A' }}</div>
+          </div>
+        </div>
+
+        <table class="table table-sm table-borderless mb-0">
+          <tbody>
+            <tr>
+              <th class="text-muted fw-normal small" style="width:40%">Check-in</th>
+              <td class="small">{{ current_allocation.check_in_date }}</td>
+            </tr>
+            <tr>
+              <th class="text-muted fw-normal small">Check-out</th>
+              <td class="small">{{ current_allocation.check_out_date or 'Open-ended' }}</td>
+            </tr>
+            <tr>
+              <th class="text-muted fw-normal small">Status</th>
+              <td>
+                <span class="badge bg-success-subtle text-success border border-success-subtle">
+                  {{ current_allocation.status|replace('_',' ')|title }}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+      {% else %}
+        <div class="text-center py-3">
+          <i class="bi bi-house-slash fs-2 text-muted opacity-50 d-block mb-2"></i>
+          <p class="text-muted small mb-3">No active accommodation assigned.</p>
+          <a href="#" class="btn btn-sm dw-btn-primary">
+            <i class="bi bi-plus-circle me-1"></i>Request Accommodation
+          </a>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Notifications -->
+  <div class="col-lg-6">
+    <div class="dw-card p-4 h-100">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h6 class="fw-bold mb-0">
+          <i class="bi bi-bell me-2 text-warning"></i>Notifications
+          {% if unread_notifications %}
+            <span class="badge bg-danger ms-1">{{ unread_notifications|length }}</span>
+          {% endif %}
+        </h6>
+      </div>
+
+      {% if unread_notifications %}
+        <ul class="list-unstyled mb-0">
+          {% for notif in unread_notifications %}
+          <li class="d-flex gap-2 pb-2 mb-2 border-bottom">
+            <div class="flex-shrink-0 mt-1">
+              <i class="bi bi-dot text-primary fs-5"></i>
+            </div>
+            <div>
+              <div class="small fw-semibold">{{ notif.title }}</div>
+              <div class="text-muted" style="font-size:.8rem;">{{ notif.message }}</div>
+              <div class="text-muted" style="font-size:.75rem;">
+                {{ notif.created_at.strftime('%d %b %Y, %H:%M') if notif.created_at else '' }}
+              </div>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="text-center py-3">
+          <i class="bi bi-bell-slash fs-2 text-muted opacity-50 d-block mb-2"></i>
+          <p class="text-muted small mb-0">No unread notifications.</p>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+
+<!-- Quick actions -->
+<div class="dw-card p-4">
+  <h6 class="fw-bold mb-3"><i class="bi bi-lightning me-2 text-primary"></i>Quick Actions</h6>
+  <div class="row g-2">
+    <div class="col-sm-4">
+      <a href="#" class="btn btn-outline-primary w-100 py-3">
+        <i class="bi bi-tools d-block fs-4 mb-1"></i>
+        <span class="small">Raise Maintenance</span>
+      </a>
+    </div>
+    <div class="col-sm-4">
+      <a href="#" class="btn btn-outline-secondary w-100 py-3">
+        <i class="bi bi-receipt d-block fs-4 mb-1"></i>
+        <span class="small">View Statements</span>
+      </a>
+    </div>
+    <div class="col-sm-4">
+      <a href="{{ url_for('auth.change_password_view') }}" class="btn btn-outline-secondary w-100 py-3">
+        <i class="bi bi-shield-lock d-block fs-4 mb-1"></i>
+        <span class="small">Change Password</span>
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}
