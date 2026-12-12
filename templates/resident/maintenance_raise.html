@@ -1,0 +1,175 @@
+{% extends "resident/base_resident.html" %}
+{% block title %}Raise Maintenance Request{% endblock %}
+
+{% block resident_content %}
+<div class="mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-plus-circle text-warning me-2"></i>Raise a Maintenance Request</h4>
+  <p class="text-muted small mb-0">Describe your issue and we'll assign a technician as soon as possible.</p>
+</div>
+
+<div class="dw-card p-4" style="max-width:680px">
+  <div id="form-error" class="alert alert-danger d-none small mb-3"></div>
+  <div id="form-success" class="alert alert-success d-none small mb-3"></div>
+
+  {% if room %}
+  <div class="alert alert-primary py-2 small mb-3">
+    <i class="bi bi-house-fill me-2"></i>
+    Your room: <strong>Room {{ room.room_number }}</strong> &bull; {{ room.floor.building.building_name }}
+  </div>
+  <input type="hidden" id="room-id" value="{{ room.id }}">
+  {% else %}
+  <div class="alert alert-warning py-2 small mb-3">
+    <i class="bi bi-exclamation-triangle me-2"></i>
+    You don't have an active room allocation. Contact your manager.
+  </div>
+  {% endif %}
+
+  <div class="row g-3" id="raise-form">
+    <div class="col-md-6">
+      <label class="form-label small fw-semibold">Category *</label>
+      <select id="f-category" class="form-select form-select-sm">
+        {% for c in CATEGORIES %}
+        <option value="{{ c }}">{{ c|capitalize }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label small fw-semibold">Priority *</label>
+      <select id="f-priority" class="form-select form-select-sm">
+        {% for p in PRIORITIES %}
+        <option value="{{ p }}" {% if p == 'medium' %}selected{% endif %}>{{ p|capitalize }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-12">
+      <label class="form-label small fw-semibold">Description *
+        <span class="text-muted fw-normal">(min 10 characters)</span>
+      </label>
+      <textarea id="f-description" class="form-control form-control-sm" rows="4"
+                placeholder="Describe the issue in detail..."></textarea>
+    </div>
+    <div class="col-12">
+      <label class="form-label small fw-semibold">Photo
+        <span class="text-muted fw-normal">(optional, max 5 MB)</span>
+      </label>
+      <input type="file" id="f-image" class="form-control form-control-sm" accept="image/*">
+      <div id="image-preview" class="mt-2"></div>
+    </div>
+
+    <!-- AI suggestion -->
+    <div class="col-12">
+      <button type="button" class="btn btn-outline-info btn-sm" id="btn-ai-suggest">
+        <i class="bi bi-stars me-1"></i>AI Classify
+      </button>
+      <span class="text-muted small ms-2">Auto-detect category and priority from description.</span>
+    </div>
+    <div id="ai-result" class="col-12 d-none">
+      <div class="alert alert-info py-2 small mb-0">
+        <i class="bi bi-robot me-1"></i>
+        <span id="ai-text"></span>
+      </div>
+    </div>
+
+    <div class="col-12 d-flex gap-2 mt-1">
+      <button type="button" class="btn btn-primary" id="btn-submit" {% if not room %}disabled{% endif %}>
+        <i class="bi bi-send me-1"></i>Submit Request
+      </button>
+      <a href="{{ url_for('maintenance.resident_maintenance_list') }}" class="btn btn-outline-secondary">Cancel</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let uploadedImagePath = null;
+
+// Image preview + upload
+document.getElementById("f-image").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const preview = document.getElementById("image-preview");
+  preview.innerHTML = `<div class="text-muted small">Uploading…</div>`;
+
+  const fd = new FormData();
+  fd.append("image", file);
+  try {
+    const r = await fetch("/api/maintenance/upload", { method:"POST", body: fd });
+    const data = await r.json();
+    if (r.ok) {
+      uploadedImagePath = data.path;
+      preview.innerHTML = `<img src="/static/${data.path}" class="img-fluid rounded mt-1" style="max-height:160px">`;
+    } else {
+      preview.innerHTML = `<span class="text-danger small">${data.error||"Upload failed."}</span>`;
+    }
+  } catch { preview.innerHTML = `<span class="text-danger small">Upload error.</span>`; }
+});
+
+// AI classification
+document.getElementById("btn-ai-suggest").addEventListener("click", async () => {
+  const desc = document.getElementById("f-description").value.trim();
+  if (desc.length < 10) { alert("Enter at least 10 characters in the description first."); return; }
+  const btn = document.getElementById("btn-ai-suggest");
+  btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+  try {
+    const r = await fetch("/api/maintenance/classify", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({description: desc}),
+    });
+    const data = await r.json();
+    if (r.ok && data.ai_used) {
+      document.getElementById("f-category").value = data.category;
+      document.getElementById("f-priority").value = data.priority;
+      document.getElementById("ai-text").textContent =
+        `Suggested: ${data.category} / ${data.priority} — ${data.summary}`;
+      document.getElementById("ai-result").classList.remove("d-none");
+    } else {
+      document.getElementById("ai-text").textContent = data.explanation || "AI not available.";
+      document.getElementById("ai-result").classList.remove("d-none");
+    }
+  } catch { alert("AI request failed."); }
+  finally { btn.disabled = false; btn.innerHTML = '<i class="bi bi-stars me-1"></i>AI Classify'; }
+});
+
+// Submit
+document.getElementById("btn-submit").addEventListener("click", async () => {
+  const errBox = document.getElementById("form-error");
+  const sucBox = document.getElementById("form-success");
+  errBox.classList.add("d-none");
+  sucBox.classList.add("d-none");
+
+  const roomId = document.getElementById("room-id")?.value;
+  const desc   = document.getElementById("f-description").value.trim();
+  if (!roomId) { errBox.textContent = "No room allocated."; errBox.classList.remove("d-none"); return; }
+  if (desc.length < 10) { errBox.textContent = "Description must be at least 10 characters."; errBox.classList.remove("d-none"); return; }
+
+  const body = {
+    room_id:     parseInt(roomId),
+    category:    document.getElementById("f-category").value,
+    priority:    document.getElementById("f-priority").value,
+    description: desc,
+    image_path:  uploadedImagePath,
+  };
+  const btn = document.getElementById("btn-submit");
+  btn.disabled = true;
+  try {
+    const r = await fetch("/api/maintenance", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(body),
+    });
+    const data = await r.json();
+    if (r.ok) {
+      sucBox.textContent = `Request #${data.id} submitted successfully. We'll assign a technician shortly.`;
+      sucBox.classList.remove("d-none");
+      document.getElementById("raise-form").querySelectorAll("input,textarea,select").forEach(el => el.value = "");
+      uploadedImagePath = null;
+      document.getElementById("image-preview").innerHTML = "";
+    } else {
+      errBox.textContent = data.error || "Submission failed.";
+      errBox.classList.remove("d-none");
+    }
+  } catch { errBox.textContent = "Network error."; errBox.classList.remove("d-none"); }
+  finally { btn.disabled = false; }
+});
+</script>
+{% endblock %}

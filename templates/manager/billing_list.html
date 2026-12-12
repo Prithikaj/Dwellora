@@ -1,0 +1,171 @@
+{% extends "manager/base_manager.html" %}
+{% block title %}Billing Statements{% endblock %}
+
+{% block manager_content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-receipt text-primary me-2"></i>Billing Statements</h4>
+    <p class="text-muted small mb-0">{{ meta.total }} statement{{ 's' if meta.total != 1 }}</p>
+  </div>
+  <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#generateModal">
+    <i class="bi bi-lightning me-1"></i>Generate
+  </button>
+</div>
+
+<!-- Status tabs -->
+<div class="d-flex gap-2 mb-3 flex-wrap">
+  {% for s in [''] + STATUSES %}
+  <a href="{{ url_for('billing.billing_list', status=s, year=year_filter, month=month_filter) }}"
+     class="btn btn-sm {% if status_filter == s %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+    {{ 'All' if not s else s|capitalize }}
+  </a>
+  {% endfor %}
+</div>
+
+<div id="bill-err" class="d-none alert alert-danger small mb-3"></div>
+
+<div class="dw-card p-0 overflow-hidden">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="small ps-3">ID</th>
+          <th class="small">Employee</th>
+          <th class="small">Period</th>
+          <th class="small">Base Rent</th>
+          <th class="small">Charges</th>
+          <th class="small">Deductions</th>
+          <th class="small">Net Payable</th>
+          <th class="small">Status</th>
+          <th class="small"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in statements %}
+        <tr>
+          <td class="ps-3 small text-muted">#{{ s.id }}</td>
+          <td class="small fw-semibold">{{ s.employee_name or '—' }}<br>
+            <span class="text-muted" style="font-size:.73rem">{{ s.employee_code or '' }}</span></td>
+          <td class="small text-nowrap">{{ s.billing_year }}-{{ '%02d'|format(s.billing_month) }}</td>
+          <td class="small">{{ s.total_rent }}</td>
+          <td class="small {% if s.total_charges|float > 0 %}text-warning{% endif %}">{{ s.total_charges }}</td>
+          <td class="small {% if s.total_deductions|float > 0 %}text-success{% endif %}">{{ s.total_deductions }}</td>
+          <td class="small fw-bold">{{ s.net_payable }}</td>
+          <td>
+            <span class="badge {% if s.status=='draft' %}bg-secondary-subtle text-secondary
+              {% elif s.status=='issued' %}bg-primary-subtle text-primary border border-primary-subtle
+              {% elif s.status=='paid' %}bg-success-subtle text-success border border-success-subtle
+              {% elif s.status=='deducted' %}bg-info-subtle text-info border border-info-subtle
+              {% elif s.status=='overdue' %}bg-danger-subtle text-danger border border-danger-subtle
+              {% else %}bg-secondary-subtle text-secondary{% endif %}">
+              {{ s.status|capitalize }}
+            </span>
+          </td>
+          <td>
+            <a href="{{ url_for('billing.billing_detail', statement_id=s.id) }}"
+               class="btn btn-sm btn-outline-secondary"><i class="bi bi-eye"></i></a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-5">
+          <i class="bi bi-receipt fs-3 d-block mb-2 opacity-25"></i>No statements found.
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if meta.pages > 1 %}
+  <div class="p-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span class="text-muted small">Page {{ meta.page }} of {{ meta.pages }}</span>
+    <nav>
+      <ul class="pagination pagination-sm mb-0">
+        {% if meta.has_prev %}<li class="page-item"><a class="page-link" href="{{ url_for('billing.billing_list', status=status_filter, page=meta.page-1) }}">‹</a></li>{% endif %}
+        {% if meta.has_next %}<li class="page-item"><a class="page-link" href="{{ url_for('billing.billing_list', status=status_filter, page=meta.page+1) }}">›</a></li>{% endif %}
+      </ul>
+    </nav>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Generate modal -->
+<div class="modal fade" id="generateModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold"><i class="bi bi-lightning-fill text-primary me-2"></i>Generate Charges &amp; Statement</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body pt-0">
+        <div id="gen-err" class="d-none alert alert-danger small mb-2"></div>
+        <div id="gen-ok"  class="d-none alert alert-success small mb-2"></div>
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Year *</label>
+            <input id="gen-year" type="number" class="form-control form-control-sm" value="{{ '' }}" min="2020">
+          </div>
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Month *</label>
+            <select id="gen-month" class="form-select form-select-sm">
+              {% for m in range(1,13) %}
+              <option value="{{ m }}">{{ '%02d'|format(m) }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-semibold">Employee ID
+              <span class="text-muted fw-normal">(leave blank for bulk)</span>
+            </label>
+            <input id="gen-emp" type="number" class="form-control form-control-sm" placeholder="All active employees">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-gen-charges">Generate Charges</button>
+        <button type="button" class="btn btn-success btn-sm" id="btn-gen-stmt">Generate Statement</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function apiPost(url, body) {
+  const r = await fetch(url, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  return { ok: r.ok, data: await r.json() };
+}
+function showGenResult(ok, msg) {
+  const el = document.getElementById(ok?"gen-ok":"gen-err");
+  el.textContent = msg; el.classList.remove("d-none");
+}
+
+document.getElementById("btn-gen-charges").addEventListener("click", async () => {
+  const year  = parseInt(document.getElementById("gen-year").value);
+  const month = parseInt(document.getElementById("gen-month").value);
+  const emp   = document.getElementById("gen-emp").value;
+  document.getElementById("gen-err").classList.add("d-none");
+  document.getElementById("gen-ok").classList.add("d-none");
+  if (!year) { showGenResult(false,"Year is required."); return; }
+  if (emp) {
+    const {ok,data} = await apiPost("/api/billing/charges/generate",{employee_id:parseInt(emp),year,month});
+    showGenResult(ok, ok ? `Charge generated: ID ${data.id}` : (data.error||"Failed."));
+  } else {
+    const {ok,data} = await apiPost("/api/billing/charges/bulk",{year,month});
+    showGenResult(ok, ok ? `Generated ${data.generated}, skipped ${data.skipped}.` : (data.error||"Failed."));
+  }
+});
+
+document.getElementById("btn-gen-stmt").addEventListener("click", async () => {
+  const year  = parseInt(document.getElementById("gen-year").value);
+  const month = parseInt(document.getElementById("gen-month").value);
+  const emp   = document.getElementById("gen-emp").value;
+  document.getElementById("gen-err").classList.add("d-none");
+  document.getElementById("gen-ok").classList.add("d-none");
+  if (!year || !emp) { showGenResult(false,"Year and Employee ID are required for statement."); return; }
+  const {ok,data} = await apiPost("/api/billing/statements/generate",{employee_id:parseInt(emp),year,month});
+  showGenResult(ok, ok ? `Statement #${data.id} created (${data.status}).` : (data.error||"Failed."));
+  if (ok) setTimeout(() => window.location.href = `/billing/${data.id}`, 1200);
+});
+</script>
+{% endblock %}

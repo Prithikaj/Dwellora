@@ -71,6 +71,18 @@
         </a>
       </li>
       <li class="nav-item">
+        <a href="{{ url_for('maintenance.resident_maintenance_list') }}"
+           class="dw-sidebar-link {% if 'maintenance' in request.endpoint %}active{% endif %}">
+          <i class="bi bi-tools"></i> Maintenance
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('billing.resident_statements') }}"
+           class="dw-sidebar-link {% if 'statements' in request.endpoint %}active{% endif %}">
+          <i class="bi bi-receipt"></i> Statements
+        </a>
+      </li>
+      <li class="nav-item">
         <a href="{{ url_for('auth.change_password_view') }}" class="dw-sidebar-link">
           <i class="bi bi-shield-lock"></i> Change Password
         </a>

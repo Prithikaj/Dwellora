@@ -1,0 +1,142 @@
+{% extends "manager/base_manager.html" %}
+{% block title %}Statement #{{ stmt.id }}{% endblock %}
+
+{% block extra_css %}
+<style>
+.dw-info-row{display:flex;gap:.35rem;align-items:baseline;padding:.4rem 0;border-bottom:1px solid var(--dw-gray-100)}
+.dw-info-row:last-child{border-bottom:none}
+.dw-info-label{width:150px;font-size:.78rem;font-weight:600;color:var(--dw-gray-600);flex-shrink:0}
+.dw-info-value{font-size:.85rem;color:var(--dw-gray-800)}
+</style>
+{% endblock %}
+
+{% block manager_content %}
+<nav aria-label="breadcrumb" class="mb-3">
+  <ol class="breadcrumb small">
+    <li class="breadcrumb-item"><a href="{{ url_for('billing.billing_list') }}">Billing</a></li>
+    <li class="breadcrumb-item active">Statement #{{ stmt.id }}</li>
+  </ol>
+</nav>
+
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">Statement #{{ stmt.id }}</h4>
+    <p class="text-muted small mb-0">{{ stmt.employee_name }} &bull; {{ stmt.billing_year }}-{{ '%02d'|format(stmt.billing_month) }}</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if stmt.status == 'draft' %}
+    <button class="btn btn-sm btn-primary" id="btn-issue">
+      <i class="bi bi-send me-1"></i>Issue Statement
+    </button>
+    {% elif stmt.status == 'issued' %}
+    <button class="btn btn-sm btn-success" id="btn-paid">
+      <i class="bi bi-check-circle me-1"></i>Mark Paid
+    </button>
+    <button class="btn btn-sm btn-info" id="btn-deduct">
+      <i class="bi bi-arrow-down-circle me-1"></i>Mark Deducted
+    </button>
+    {% endif %}
+    {% if stmt.status not in ['paid','deducted','cancelled'] %}
+    <button class="btn btn-sm btn-outline-danger" id="btn-cancel">
+      <i class="bi bi-x-circle me-1"></i>Cancel
+    </button>
+    {% endif %}
+  </div>
+</div>
+
+<div id="stmt-err" class="d-none alert alert-danger small mb-3"></div>
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="dw-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-person-fill text-primary me-2"></i>Employee</h6>
+      <div class="dw-info-row"><span class="dw-info-label">Name</span><span class="dw-info-value fw-semibold">{{ stmt.employee_name }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Code</span><span class="dw-info-value">{{ stmt.employee_code }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Period</span><span class="dw-info-value">{{ stmt.period_start }} → {{ stmt.period_end }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Status</span><span class="dw-info-value">
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ stmt.status|capitalize }}</span>
+      </span></div>
+      {% if stmt.issued_at %}<div class="dw-info-row"><span class="dw-info-label">Issued</span><span class="dw-info-value">{{ stmt.issued_at[:10] }}</span></div>{% endif %}
+      {% if stmt.paid_at %}<div class="dw-info-row"><span class="dw-info-label">Paid</span><span class="dw-info-value text-success">{{ stmt.paid_at[:10] }}</span></div>{% endif %}
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="dw-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-calculator text-warning me-2"></i>Summary</h6>
+      <div class="dw-info-row"><span class="dw-info-label">Base Rent</span><span class="dw-info-value fw-semibold">{{ stmt.total_rent }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Additional</span><span class="dw-info-value {% if stmt.total_charges|float > 0 %}text-warning fw-semibold{% endif %}">{{ stmt.total_charges }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Deductions</span><span class="dw-info-value {% if stmt.total_deductions|float > 0 %}text-success fw-semibold{% endif %}">{{ stmt.total_deductions }}</span></div>
+      <div class="dw-info-row" style="border-top:2px solid var(--dw-gray-200);margin-top:.25rem">
+        <span class="dw-info-label fw-bold">Net Payable</span>
+        <span class="dw-info-value fs-5 fw-bold text-primary">{{ stmt.net_payable }}</span>
+      </div>
+      {% if stmt.notes %}<div class="mt-2 p-2 bg-light rounded small text-muted">{{ stmt.notes }}</div>{% endif %}
+    </div>
+  </div>
+
+  {% if charges %}
+  <div class="col-12">
+    <div class="dw-card p-3">
+      <h6 class="fw-bold mb-3"><i class="bi bi-list-ul text-secondary me-2"></i>Charge Breakdown</h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th class="small">Period</th>
+              <th class="small">Base Rent</th>
+              <th class="small">Additional</th>
+              <th class="small">Deductions</th>
+              <th class="small">Total</th>
+              <th class="small">Type</th>
+              <th class="small">Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in charges %}
+            <tr>
+              <td class="small text-nowrap">{{ c.billing_period_start }} → {{ c.billing_period_end }}</td>
+              <td class="small">{{ c.base_rent }}</td>
+              <td class="small {% if c.additional_charges|float > 0 %}text-warning{% endif %}">{{ c.additional_charges }}</td>
+              <td class="small {% if c.deductions|float > 0 %}text-success{% endif %}">{{ c.deductions }}</td>
+              <td class="small fw-semibold">{{ c.total_amount }}</td>
+              <td class="small text-capitalize">{{ c.charge_type }}</td>
+              <td class="small text-muted">{{ c.notes or '—' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const STMT_ID = {{ stmt.id }};
+async function apiPost(url, body={}) {
+  const r = await fetch(url, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  return {ok:r.ok, data:await r.json()};
+}
+function showErr(msg){ const el=document.getElementById("stmt-err"); el.textContent=msg; el.classList.remove("d-none"); }
+
+document.getElementById("btn-issue")?.addEventListener("click", async () => {
+  const {ok,data} = await apiPost(`/api/billing/statements/${STMT_ID}/issue`);
+  if (ok) window.location.reload(); else showErr(data.error||"Failed.");
+});
+document.getElementById("btn-paid")?.addEventListener("click", async () => {
+  const {ok,data} = await apiPost(`/api/billing/statements/${STMT_ID}/paid`);
+  if (ok) window.location.reload(); else showErr(data.error||"Failed.");
+});
+document.getElementById("btn-deduct")?.addEventListener("click", async () => {
+  const {ok,data} = await apiPost(`/api/billing/statements/${STMT_ID}/deduct`);
+  if (ok) window.location.reload(); else showErr(data.error||"Failed.");
+});
+document.getElementById("btn-cancel")?.addEventListener("click", async () => {
+  const notes = prompt("Cancellation reason (optional):") || "";
+  const {ok,data} = await apiPost(`/api/billing/statements/${STMT_ID}/cancel`,{notes});
+  if (ok) window.location.reload(); else showErr(data.error||"Failed.");
+});
+</script>
+{% endblock %}

@@ -1,0 +1,65 @@
+{% extends "resident/base_resident.html" %}
+{% block title %}My Maintenance Requests{% endblock %}
+
+{% block resident_content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-tools text-warning me-2"></i>My Maintenance Requests</h4>
+    <p class="text-muted small mb-0">{{ meta.total if meta else 0 }} request{{ 's' if (meta.total if meta else 0) != 1 }}</p>
+  </div>
+  <a href="{{ url_for('maintenance.resident_raise_form') }}" class="btn btn-primary btn-sm">
+    <i class="bi bi-plus-circle me-1"></i>Raise New Request
+  </a>
+</div>
+
+<div class="dw-card p-0 overflow-hidden">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="small ps-3">ID</th>
+          <th class="small">Category</th>
+          <th class="small">Room</th>
+          <th class="small">Priority</th>
+          <th class="small">Status</th>
+          <th class="small">Technician</th>
+          <th class="small">Raised</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in requests %}
+        <tr>
+          <td class="ps-3 small text-muted">#{{ r.id }}</td>
+          <td class="small text-capitalize">{{ r.category }}</td>
+          <td class="small">{{ r.building_name or '—' }} / Rm {{ r.room_number or '—' }}</td>
+          <td class="small">
+            <span class="{% if r.priority=='urgent' %}text-purple fw-bold{% elif r.priority=='high' %}text-danger fw-semibold{% elif r.priority=='medium' %}text-warning{% else %}text-muted{% endif %}">
+              {{ r.priority|capitalize }}
+            </span>
+          </td>
+          <td>
+            <span class="badge {% if r.status=='open' %}bg-warning-subtle text-warning border border-warning-subtle
+              {% elif r.status in ['assigned','in_progress'] %}bg-primary-subtle text-primary border border-primary-subtle
+              {% elif r.status=='resolved' %}bg-success-subtle text-success border border-success-subtle
+              {% elif r.status=='closed' %}bg-secondary-subtle text-secondary
+              {% else %}bg-info-subtle text-info{% endif %}">
+              {{ r.status|replace('_',' ')|title }}
+            </span>
+          </td>
+          <td class="small">
+            {% if r.assignments %}{{ r.assignments[-1].technician_name or '—' }}{% else %}<span class="text-muted">Not yet</span>{% endif %}
+          </td>
+          <td class="small text-muted text-nowrap">{{ r.created_at[:10] if r.created_at else '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center text-muted py-5">
+          <i class="bi bi-tools fs-3 d-block mb-2 opacity-25"></i>
+          No requests yet.
+          <a href="{{ url_for('maintenance.resident_raise_form') }}" class="d-block mt-2 btn btn-sm btn-primary">Raise your first request</a>
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -17,7 +17,7 @@ MAINTENANCE_CATEGORIES = (
     "appliance", "cleaning", "structural", "other",
 )
 MAINTENANCE_PRIORITIES = ("low", "medium", "high", "urgent")
-MAINTENANCE_STATUSES   = ("open", "assigned", "in_progress", "resolved", "closed", "cancelled")
+MAINTENANCE_STATUSES   = ("open", "assigned", "in_progress", "resolved", "closed", "cancelled", "reopened")
 ASSIGNMENT_STATUSES    = ("assigned", "accepted", "in_progress", "completed", "reassigned")
 
 
@@ -99,7 +99,7 @@ class MaintenanceRequest(TimestampMixin, db.Model):
             name="ck_maint_requests_priority",
         ),
         db.CheckConstraint(
-            "status IN ('open','assigned','in_progress','resolved','closed','cancelled')",
+            "status IN ('open','assigned','in_progress','resolved','closed','cancelled','reopened')",
             name="ck_maint_requests_status",
         ),
     )
