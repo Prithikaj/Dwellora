@@ -2,7 +2,7 @@
 {% block title %}Admin Dashboard{% endblock %}
 
 {% block admin_content %}
-<div class="d-flex align-items-center justify-content-between mb-4">
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
   <div>
     <h4 class="fw-bold mb-0">Dashboard</h4>
     <p class="text-muted small mb-0">System overview — live data</p>
@@ -10,13 +10,11 @@
   <span class="text-muted small"><i class="bi bi-clock me-1"></i>{{ now.strftime('%d %b %Y, %H:%M') if now is defined else '' }}</span>
 </div>
 
-<!-- Stat cards -->
+<!-- KPI stat cards — row 1 -->
 <div class="row g-3 mb-4">
   <div class="col-sm-6 col-xl-3">
     <div class="dw-stat-card">
-      <div class="dw-stat-icon bg-primary bg-opacity-10 text-primary">
-        <i class="bi bi-people-fill"></i>
-      </div>
+      <div class="dw-stat-icon bg-primary bg-opacity-10 text-primary"><i class="bi bi-people-fill"></i></div>
       <div>
         <div class="dw-stat-number">{{ stats.total_users }}</div>
         <div class="dw-stat-label">Total Users</div>
@@ -25,20 +23,16 @@
   </div>
   <div class="col-sm-6 col-xl-3">
     <div class="dw-stat-card">
-      <div class="dw-stat-icon bg-success bg-opacity-10 text-success">
-        <i class="bi bi-person-badge-fill"></i>
-      </div>
+      <div class="dw-stat-icon bg-success bg-opacity-10 text-success"><i class="bi bi-person-badge-fill"></i></div>
       <div>
-        <div class="dw-stat-number">{{ stats.total_employees }}</div>
-        <div class="dw-stat-label">Employees</div>
+        <div class="dw-stat-number">{{ stats.active_employees }}</div>
+        <div class="dw-stat-label">Active Employees</div>
       </div>
     </div>
   </div>
   <div class="col-sm-6 col-xl-3">
     <div class="dw-stat-card">
-      <div class="dw-stat-icon bg-warning bg-opacity-10 text-warning">
-        <i class="bi bi-buildings-fill"></i>
-      </div>
+      <div class="dw-stat-icon bg-warning bg-opacity-10 text-warning"><i class="bi bi-buildings-fill"></i></div>
       <div>
         <div class="dw-stat-number">{{ stats.total_buildings }}</div>
         <div class="dw-stat-label">Buildings</div>
@@ -47,13 +41,108 @@
   </div>
   <div class="col-sm-6 col-xl-3">
     <div class="dw-stat-card">
-      <div class="dw-stat-icon bg-info bg-opacity-10 text-info">
-        <i class="bi bi-house-check-fill"></i>
-      </div>
+      <div class="dw-stat-icon bg-info bg-opacity-10 text-info"><i class="bi bi-house-check-fill"></i></div>
       <div>
-        <div class="dw-stat-number">{{ stats.active_allocations }}</div>
-        <div class="dw-stat-label">Active Allocations</div>
+        <div class="dw-stat-number">{{ stats.occupied_beds }}</div>
+        <div class="dw-stat-label">Occupied Beds</div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- KPI stat cards — row 2 -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="dw-stat-card">
+      <div class="dw-stat-icon bg-success bg-opacity-10 text-success"><i class="bi bi-moon-stars-fill"></i></div>
+      <div>
+        <div class="dw-stat-number">{{ stats.vacant_beds }}</div>
+        <div class="dw-stat-label">Vacant Beds</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="dw-stat-card">
+      <div class="dw-stat-icon bg-danger bg-opacity-10 text-danger"><i class="bi bi-tools"></i></div>
+      <div>
+        <div class="dw-stat-number">{{ stats.open_maintenance }}</div>
+        <div class="dw-stat-label">Open Maintenance</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="dw-stat-card">
+      <div class="dw-stat-icon bg-warning bg-opacity-10 text-warning"><i class="bi bi-inbox-fill"></i></div>
+      <div>
+        <div class="dw-stat-number">{{ stats.pending_requests }}</div>
+        <div class="dw-stat-label">Pending Requests</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="dw-stat-card">
+      <div class="dw-stat-icon bg-danger bg-opacity-10 text-danger"><i class="bi bi-calendar-x-fill"></i></div>
+      <div>
+        <div class="dw-stat-number">{{ stats.expiring_contracts }}</div>
+        <div class="dw-stat-label">Expiring Contracts</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Occupancy bar + building breakdown -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-5">
+    <div class="dw-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-buildings me-2 text-primary"></i>Building Occupancy</h6>
+      {% if stats.building_occupancy %}
+        {% for b in stats.building_occupancy %}
+        <div class="mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="small fw-semibold text-truncate" style="max-width:60%">{{ b.name }}</span>
+            <span class="small text-muted">{{ b.occupied }}/{{ b.total }} beds · <strong>{{ b.occupancy_pct }}%</strong></span>
+          </div>
+          <div style="height:7px;background:var(--dw-gray-100);border-radius:999px;overflow:hidden">
+            <div style="height:100%;width:{{ b.occupancy_pct }}%;background:{% if b.occupancy_pct >= 90 %}#dc2626{% elif b.occupancy_pct >= 70 %}#d97706{% else %}#2563eb{% endif %};border-radius:999px;transition:width .6s ease"></div>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="text-muted small text-center py-4">No active buildings.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="dw-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-calendar-check me-2 text-warning"></i>Upcoming Checkouts <small class="text-muted fw-normal">(next 30 days)</small></h6>
+      {% if stats.upcoming_checkouts %}
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th class="small">Employee</th>
+              <th class="small">Building / Room</th>
+              <th class="small">Checkout</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in stats.upcoming_checkouts %}
+            <tr>
+              <td class="small fw-semibold">{{ c.employee_name }}</td>
+              <td class="small text-muted">{{ c.building_name }} / Rm {{ c.room_number }} / Bed {{ c.bed_number }}</td>
+              <td class="small text-warning text-nowrap fw-semibold">{{ c.check_out_date }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="text-center py-4 text-muted">
+        <i class="bi bi-calendar-check fs-3 d-block mb-2 opacity-25"></i>
+        No checkouts scheduled in the next 30 days.
+      </div>
+      {% endif %}
     </div>
   </div>
 </div>
@@ -79,10 +168,8 @@
             {% for u in recent_users %}
             <tr>
               <td>
-                <a href="{{ url_for('admin.user_detail', user_id=u.id) }}" class="text-decoration-none fw-semibold small">
-                  {{ u.full_name }}
-                </a>
-                <div class="text-muted" style="font-size:.75rem;">{{ u.email }}</div>
+                <a href="{{ url_for('admin.user_detail', user_id=u.id) }}" class="text-decoration-none fw-semibold small">{{ u.full_name }}</a>
+                <div class="text-muted" style="font-size:.73rem">{{ u.email }}</div>
               </td>
               <td><span class="dw-role-badge dw-role-{{ u.role }}">{{ u.role|capitalize }}</span></td>
               <td>
@@ -94,7 +181,7 @@
               </td>
             </tr>
             {% else %}
-            <tr><td colspan="3" class="text-muted text-center small py-3">No users yet</td></tr>
+            <tr><td colspan="3" class="text-muted text-center small py-3">No users yet.</td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -120,24 +207,16 @@
             {% for log in recent_audits %}
             <tr>
               <td>
-                <span class="badge
-                  {% if log.action in ('login','create','approve') %}bg-success-subtle text-success
-                  {% elif log.action in ('login_failed','delete') %}bg-danger-subtle text-danger
-                  {% else %}bg-secondary-subtle text-secondary{% endif %}
-                  border small">
+                <span class="badge {% if log.action in ('login','create','approve') %}bg-success-subtle text-success{% elif log.action in ('login_failed','delete') %}bg-danger-subtle text-danger{% else %}bg-secondary-subtle text-secondary{% endif %} border small">
                   {{ log.action|replace('_',' ')|title }}
                 </span>
               </td>
               <td class="small text-muted">{{ log.entity_type or '—' }}</td>
-              <td class="small text-truncate" style="max-width:200px;" title="{{ log.description }}">
-                {{ log.description or '—' }}
-              </td>
-              <td class="small text-muted text-nowrap">
-                {{ log.created_at.strftime('%d %b %H:%M') if log.created_at else '—' }}
-              </td>
+              <td class="small text-truncate dw-truncate" style="max-width:200px" title="{{ log.description }}">{{ log.description or '—' }}</td>
+              <td class="small text-muted text-nowrap">{{ log.created_at.strftime('%d %b %H:%M') if log.created_at else '—' }}</td>
             </tr>
             {% else %}
-            <tr><td colspan="4" class="text-muted text-center small py-3">No audit entries yet</td></tr>
+            <tr><td colspan="4" class="text-muted text-center small py-3">No audit entries yet.</td></tr>
             {% endfor %}
           </tbody>
         </table>

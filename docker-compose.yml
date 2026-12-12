@@ -1,8 +1,7 @@
+
 # ============================================================
 # dwellora — Docker Compose (development)
 # ============================================================
-
-version: "3.9"
 
 services:
 
@@ -12,9 +11,9 @@ services:
     container_name: dwellora_db
     restart: unless-stopped
     environment:
-      POSTGRES_USER:     dwellora
+      POSTGRES_USER: dwellora
       POSTGRES_PASSWORD: dwellora_pass
-      POSTGRES_DB:       dwellora_db
+      POSTGRES_DB: dwellora_db
     volumes:
       - dwellora_pgdata:/var/lib/postgresql/data
     ports:
@@ -36,32 +35,21 @@ services:
     env_file:
       - .env
     environment:
-      FLASK_ENV:    development
-      DATABASE_URL: postgresql://dwellora:dwellora_pass@db:5432/dwellora_db
-      PORT:         5000
+      FLASK_ENV: development
+      DATABASE_URL: "postgresql://dwellora:dwellora_pass@db:5432/dwellora_db"
+      PORT: "5000"
     ports:
       - "5000:5000"
     volumes:
-      # Mount source for live reload in development
       - .:/app
-      - /app/static/uploads   # anonymous volume keeps uploads separate
+      - /app/static/uploads
     depends_on:
       db:
         condition: service_healthy
     command: >
-      sh -c "
-        flask db upgrade &&
-        python -c \"
-from app import create_app; from app.models import User
-app = create_app('development')
-with app.app_context():
-    if User.query.count() == 0:
-        from seed.seed_data import seed
-        seed()
-\" &&
-        python run.py
-      "
-
+      sh -c 'flask db upgrade &&
+      python -c "from app import create_app; from app.models import User; app=create_app(\"development\"); ctx=app.app_context(); ctx.push(); exec(\"if User.query.count() == 0:\\n from seed.seed_data import seed\\n seed()\"); ctx.pop()" &&
+      python run.py'
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
       interval: 30s

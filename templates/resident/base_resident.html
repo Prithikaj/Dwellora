@@ -21,29 +21,27 @@
       </div>
     </div>
 
-    <ul class="nav flex-column flex-grow-1 px-2 py-2">
+    <ul class="nav flex-column flex-grow-1 px-2 py-2" style="overflow-y:auto">
+
+      <li class="dw-sidebar-section-label">Home</li>
       <li class="nav-item">
         <a href="{{ url_for('resident.dashboard') }}"
            class="dw-sidebar-link {% if request.endpoint == 'resident.dashboard' %}active{% endif %}">
-          <i class="bi bi-house-heart"></i> Dashboard
+          <i class="bi bi-house-heart-fill"></i> Dashboard
         </a>
       </li>
-      <li class="nav-item">
-        <a href="{{ url_for('employees.resident_profile') }}"
-           class="dw-sidebar-link {% if request.endpoint == 'employees.resident_profile' %}active{% endif %}">
-          <i class="bi bi-person-badge"></i> My Profile
-        </a>
-      </li>
+
+      <li class="dw-sidebar-section-label">My Accommodation</li>
       <li class="nav-item">
         <a href="{{ url_for('allocation.resident_my_allocation') }}"
            class="dw-sidebar-link {% if request.endpoint == 'allocation.resident_my_allocation' %}active{% endif %}">
-          <i class="bi bi-house-heart"></i> My Room
+          <i class="bi bi-house-fill"></i> My Room
         </a>
       </li>
       <li class="nav-item">
         <a href="{{ url_for('allocation.resident_my_requests') }}"
            class="dw-sidebar-link {% if request.endpoint == 'allocation.resident_my_requests' %}active{% endif %}">
-          <i class="bi bi-clipboard-check"></i> My Requests
+          <i class="bi bi-clipboard-check-fill"></i> My Requests
         </a>
       </li>
       <li class="nav-item">
@@ -58,49 +56,51 @@
           <i class="bi bi-clock-history"></i> Stay History
         </a>
       </li>
-      <li class="nav-item">
-        <a href="#" class="dw-sidebar-link text-muted" title="Coming in Phase 5">
-          <i class="bi bi-tools"></i> Maintenance
-          <span class="badge bg-secondary ms-auto" style="font-size:.6rem;">Soon</span>
-        </a>
-      </li>
-      <li class="nav-item">
-        <a href="#" class="dw-sidebar-link text-muted" title="Coming in Phase 6">
-          <i class="bi bi-receipt"></i> Statements
-          <span class="badge bg-secondary ms-auto" style="font-size:.6rem;">Soon</span>
-        </a>
-      </li>
+
+      <li class="dw-sidebar-section-label">Services</li>
       <li class="nav-item">
         <a href="{{ url_for('maintenance.resident_maintenance_list') }}"
-           class="dw-sidebar-link {% if 'maintenance' in request.endpoint %}active{% endif %}">
+           class="dw-sidebar-link {% if request.endpoint in ['maintenance.resident_maintenance_list','maintenance.resident_raise_form','maintenance.resident_raise_qr'] %}active{% endif %}">
           <i class="bi bi-tools"></i> Maintenance
         </a>
       </li>
       <li class="nav-item">
         <a href="{{ url_for('billing.resident_statements') }}"
-           class="dw-sidebar-link {% if 'statements' in request.endpoint %}active{% endif %}">
-          <i class="bi bi-receipt"></i> Statements
-        </a>
-      </li>
-      <li class="nav-item">
-        <a href="{{ url_for('notification.resident_notifications') }}"
-           class="dw-sidebar-link {% if request.endpoint == 'notification.resident_notifications' %}active{% endif %}">
-          <i class="bi bi-bell"></i> Notifications
-          {% set unread = current_user.notifications.filter_by(is_read=False).count() if current_user.is_authenticated else 0 %}
-          {% if unread > 0 %}<span class="badge bg-danger ms-auto">{{ unread }}</span>{% endif %}
+           class="dw-sidebar-link {% if request.endpoint in ['billing.resident_statements','billing.resident_statement_detail'] %}active{% endif %}">
+          <i class="bi bi-receipt-cutoff"></i> Statements
         </a>
       </li>
       <li class="nav-item">
         <a href="{{ url_for('expiry.resident_documents') }}"
            class="dw-sidebar-link {% if request.endpoint == 'expiry.resident_documents' %}active{% endif %}">
-          <i class="bi bi-file-earmark-text"></i> My Documents
+          <i class="bi bi-file-earmark-text-fill"></i> My Documents
+        </a>
+      </li>
+
+      <li class="dw-sidebar-section-label">Account</li>
+      <li class="nav-item">
+        <a href="{{ url_for('employees.resident_profile') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'employees.resident_profile' %}active{% endif %}">
+          <i class="bi bi-person-badge-fill"></i> My Profile
         </a>
       </li>
       <li class="nav-item">
-        <a href="{{ url_for('auth.change_password_view') }}" class="dw-sidebar-link">
-          <i class="bi bi-shield-lock"></i> Change Password
+        <a href="{{ url_for('notification.resident_notifications') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'notification.resident_notifications' %}active{% endif %}">
+          <i class="bi bi-bell-fill"></i> Notifications
+          {% if current_user.is_authenticated %}
+            {% set unread = current_user.notifications.filter_by(is_read=False).count() %}
+            {% if unread > 0 %}<span class="badge bg-danger ms-auto">{{ unread }}</span>{% endif %}
+          {% endif %}
         </a>
       </li>
+      <li class="nav-item">
+        <a href="{{ url_for('auth.change_password_view') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'auth.change_password_view' %}active{% endif %}">
+          <i class="bi bi-shield-lock-fill"></i> Change Password
+        </a>
+      </li>
+
     </ul>
 
     <div class="px-2 py-3 border-top border-secondary">
@@ -129,7 +129,10 @@
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
           {% for category, message in messages %}
-            {% set bs_class = 'success' if category == 'success' else 'danger' if category == 'error' else 'warning' if category == 'warning' else 'info' %}
+            {% set bs_class = 'success' if category == 'success'
+                         else 'danger'  if category == 'error'
+                         else 'warning' if category == 'warning'
+                         else 'info' %}
             <div class="alert alert-{{ bs_class }} alert-dismissible fade show" role="alert">
               {{ message }}
               <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
@@ -137,7 +140,6 @@
           {% endfor %}
         {% endif %}
       {% endwith %}
-
       {% block resident_content %}{% endblock %}
     </div>
   </div>

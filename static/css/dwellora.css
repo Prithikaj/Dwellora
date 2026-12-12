@@ -787,7 +787,16 @@ body { animation: dw-fadein .25s ease; }
 .dw-footer-link { color: rgba(255,255,255,.5); font-size: .9rem; transition: color var(--dw-transition); }
 .dw-footer-link:hover { color: var(--dw-accent); }
 
-/* ---- Skip-to-content (a11y) ------------------------------- */
+/* ---- Sidebar section labels ------------------------------- */
+.dw-sidebar-section-label {
+  font-size: .62rem;
+  font-weight: 700;
+  letter-spacing: .8px;
+  text-transform: uppercase;
+  color: rgba(255,255,255,.35);
+  padding: .9rem .9rem .2rem;
+  list-style: none;
+}
 .skip-link {
   position: absolute; left: -9999px; top: 1rem;
   background: var(--dw-primary); color: #fff;
