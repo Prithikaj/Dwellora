@@ -15,7 +15,8 @@ from app.models.mixins import TimestampMixin
 GENDER_POLICY  = ("male", "female", "mixed")
 ROOM_TYPES     = ("single", "double", "triple", "quad", "dormitory")
 ROOM_STATUS    = ("active", "maintenance", "inactive")
-BED_STATUS     = ("available", "maintenance", "retired")
+# Physical bed states: available | occupied | under_maintenance | reserved
+BED_STATUS     = ("available", "occupied", "under_maintenance", "reserved")
 
 
 # =========================================================================== #
@@ -216,7 +217,7 @@ class Bed(db.Model):
     __table_args__ = (
         db.UniqueConstraint("room_id", "bed_number", name="uq_bed_per_room"),
         db.CheckConstraint(
-            "status IN ('available','maintenance','retired')",
+            "status IN ('available','occupied','under_maintenance','reserved')",
             name="ck_beds_status",
         ),
     )
