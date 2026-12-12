@@ -39,6 +39,18 @@
         </a>
       </li>
       <li class="nav-item">
+        <a href="{{ url_for('analytics.admin_analytics_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'analytics.admin_analytics_page' %}active{% endif %}">
+          <i class="bi bi-bar-chart-line"></i> Analytics
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('employees.employee_list') }}"
+           class="dw-sidebar-link {% if 'employee' in (request.endpoint or '') %}active{% endif %}">
+          <i class="bi bi-people"></i> Employees
+        </a>
+      </li>
+      <li class="nav-item">
         <a href="#" class="dw-sidebar-link text-muted" title="Coming in Phase 4">
           <i class="bi bi-buildings"></i> Buildings
           <span class="badge bg-secondary ms-auto" style="font-size:.6rem;">Soon</span>
@@ -47,12 +59,6 @@
       <li class="nav-item">
         <a href="#" class="dw-sidebar-link text-muted" title="Coming in Phase 4">
           <i class="bi bi-door-open"></i> Rooms &amp; Beds
-          <span class="badge bg-secondary ms-auto" style="font-size:.6rem;">Soon</span>
-        </a>
-      </li>
-      <li class="nav-item">
-        <a href="#" class="dw-sidebar-link text-muted" title="Coming in Phase 5">
-          <i class="bi bi-bar-chart-line"></i> Reports
           <span class="badge bg-secondary ms-auto" style="font-size:.6rem;">Soon</span>
         </a>
       </li>

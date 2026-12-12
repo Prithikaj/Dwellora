@@ -1,0 +1,129 @@
+{% extends "manager/base_manager.html" %}
+{% block title %}Manager Analytics{% endblock %}
+
+{% block extra_css %}
+<style>
+.dw-stat-card{background:#fff;border:1px solid var(--dw-gray-200);border-radius:var(--dw-radius);padding:1.1rem 1.25rem;display:flex;align-items:center;gap:1rem;box-shadow:var(--dw-shadow-sm)}
+.dw-stat-icon{width:44px;height:44px;border-radius:var(--dw-radius-sm);display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0}
+.dw-stat-number{font-size:1.6rem;font-weight:800;color:var(--dw-gray-800);line-height:1}
+.dw-stat-label{font-size:.78rem;color:var(--dw-gray-600);font-weight:500;margin-top:.15rem}
+.chart-card{background:#fff;border:1px solid var(--dw-gray-200);border-radius:var(--dw-radius);padding:1.25rem;box-shadow:var(--dw-shadow-sm)}
+.priority-urgent{color:#7c3aed;font-weight:700}.priority-high{color:#dc2626}.priority-medium{color:#d97706}.priority-low{color:#6b7280}
+</style>
+{% endblock %}
+
+{% block manager_content %}
+<div class="d-flex align-items-start justify-content-between mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-bar-chart-line text-primary me-2"></i>Operations Analytics</h4>
+    <p class="text-muted small mb-0">Live operational overview.</p>
+  </div>
+  <button class="btn btn-outline-secondary btn-sm" id="btn-refresh"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
+</div>
+
+<!-- KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3"><div class="dw-stat-card">
+    <div class="dw-stat-icon bg-primary bg-opacity-10 text-primary"><i class="bi bi-people-fill"></i></div>
+    <div><div class="dw-stat-number" id="k-residents">—</div><div class="dw-stat-label">Active Residents</div></div>
+  </div></div>
+  <div class="col-sm-6 col-xl-3"><div class="dw-stat-card">
+    <div class="dw-stat-icon bg-success bg-opacity-10 text-success"><i class="bi bi-moon-stars-fill"></i></div>
+    <div><div class="dw-stat-number" id="k-available">—</div><div class="dw-stat-label">Available Beds</div></div>
+  </div></div>
+  <div class="col-sm-6 col-xl-3"><div class="dw-stat-card">
+    <div class="dw-stat-icon bg-warning bg-opacity-10 text-warning"><i class="bi bi-inbox-fill"></i></div>
+    <div><div class="dw-stat-number" id="k-pending">—</div><div class="dw-stat-label">Pending Requests</div></div>
+  </div></div>
+  <div class="col-sm-6 col-xl-3"><div class="dw-stat-card">
+    <div class="dw-stat-icon bg-danger bg-opacity-10 text-danger"><i class="bi bi-tools"></i></div>
+    <div><div class="dw-stat-number" id="k-maint">—</div><div class="dw-stat-label">Open Maintenance</div></div>
+  </div></div>
+</div>
+
+<!-- Charts -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="chart-card">
+      <div class="fw-semibold small mb-3"><i class="bi bi-bar-chart me-2 text-primary"></i>Occupancy by Building</div>
+      <canvas id="chartBldg" height="200"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="chart-card">
+      <div class="fw-semibold small mb-3"><i class="bi bi-tools me-2 text-warning"></i>Maintenance by Category</div>
+      <canvas id="chartMaint" height="200"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="chart-card">
+      <div class="fw-semibold small mb-3"><i class="bi bi-graph-up me-2 text-primary"></i>Monthly Trends (6 months)</div>
+      <canvas id="chartTrend" height="200"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="chart-card">
+      <div class="fw-semibold small mb-3"><i class="bi bi-graph-up-arrow me-2 text-info"></i>3-Month Projection</div>
+      <canvas id="chartProj" height="200"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Queues -->
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="dw-card p-3">
+      <div class="fw-semibold small mb-3"><i class="bi bi-clock-history me-2 text-warning"></i>Upcoming Checkouts</div>
+      <div id="upcoming-list" class="text-muted small">Loading…</div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="dw-card p-3">
+      <div class="fw-semibold small mb-3"><i class="bi bi-tools me-2 text-danger"></i>Maintenance Queue</div>
+      <div id="maint-list" class="text-muted small">Loading…</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+let _charts = {};
+function destroyChart(id){ if(_charts[id]){_charts[id].destroy();delete _charts[id];} }
+
+async function loadStats(){
+  const r = await fetch("/api/analytics/manager");
+  const d = await r.json();
+  document.getElementById("k-residents").textContent  = d.total_residents;
+  document.getElementById("k-available").textContent  = d.available_beds;
+  document.getElementById("k-pending").textContent    = d.pending_requests;
+  document.getElementById("k-maint").textContent      = d.open_maintenance;
+
+  document.getElementById("upcoming-list").innerHTML = d.upcoming_checkouts.length
+    ? d.upcoming_checkouts.map(c=>`<div class="d-flex justify-content-between border-bottom py-1"><span class="fw-semibold">${c.employee_name}</span><span class="text-muted">${c.building_name} / Rm ${c.room_number} &bull; <span class="text-warning">${c.check_out_date}</span></span></div>`).join("")
+    : `<div class="text-center py-3 text-muted">No upcoming checkouts.</div>`;
+
+  document.getElementById("maint-list").innerHTML = d.maintenance_queue.length
+    ? d.maintenance_queue.map(m=>`<div class="d-flex justify-content-between border-bottom py-1"><span class="fw-semibold">${m.category}</span><span class="text-muted"><span class="priority-${m.priority}">${m.priority}</span> &bull; Rm ${m.room_number}</span></div>`).join("")
+    : `<div class="text-center py-3 text-muted">No open requests.</div>`;
+}
+
+async function loadChart(url,id,type,opts={}){
+  destroyChart(id);
+  const r=await fetch(url); const d=await r.json();
+  _charts[id]=new Chart(document.getElementById(id).getContext("2d"),{type,data:d,options:{responsive:true,plugins:{legend:{position:"bottom"}},...opts}});
+}
+
+async function loadAll(){
+  await loadStats();
+  loadChart("/api/analytics/charts/occupancy-by-building","chartBldg","bar",{scales:{y:{beginAtZero:true}}});
+  loadChart("/api/analytics/charts/maintenance-categories","chartMaint","doughnut");
+  loadChart("/api/analytics/charts/monthly-trends","chartTrend","line",{scales:{y:{beginAtZero:true}}});
+  loadChart("/api/analytics/charts/occupancy-projection","chartProj","line",{scales:{y:{beginAtZero:true}}});
+}
+
+document.getElementById("btn-refresh").addEventListener("click",loadAll);
+document.addEventListener("DOMContentLoaded",loadAll);
+</script>
+{% endblock %}

@@ -144,6 +144,7 @@ def _register_blueprints(app: Flask) -> None:
     from app.routes.allocation import allocation_bp
     from app.routes.maintenance import maintenance_bp
     from app.routes.billing import billing_bp
+    from app.routes.analytics import analytics_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(health_bp)
@@ -157,6 +158,7 @@ def _register_blueprints(app: Flask) -> None:
     app.register_blueprint(allocation_bp)
     app.register_blueprint(maintenance_bp)
     app.register_blueprint(billing_bp)
+    app.register_blueprint(analytics_bp)
 
 
 def _register_error_handlers(app: Flask) -> None:

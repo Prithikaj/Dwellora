@@ -28,14 +28,9 @@ admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 @admin_required
 def dashboard():
     """Admin dashboard — live metrics from the database."""
-    stats = {
-        "total_users":       User.query.count(),
-        "total_employees":   Employee.query.count(),
-        "total_buildings":   Building.query.count(),
-        "active_allocations": Allocation.query.filter(
-            Allocation.status.in_(["confirmed", "checked_in"])
-        ).count(),
-    }
+    from app.services.analytics_service import admin_stats
+    from datetime import datetime, timezone
+    stats        = admin_stats()
     recent_audits = (
         AuditLog.query
         .order_by(AuditLog.created_at.desc())
@@ -53,6 +48,7 @@ def dashboard():
         stats=stats,
         recent_audits=recent_audits,
         recent_users=recent_users,
+        now=datetime.now(timezone.utc),
     )
 
 

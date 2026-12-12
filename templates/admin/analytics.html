@@ -1,0 +1,186 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Admin Analytics{% endblock %}
+
+{% block extra_css %}
+<style>
+.dw-stat-card{background:#fff;border:1px solid var(--dw-gray-200);border-radius:var(--dw-radius);padding:1.1rem 1.25rem;display:flex;align-items:center;gap:1rem;box-shadow:var(--dw-shadow-sm)}
+.dw-stat-icon{width:44px;height:44px;border-radius:var(--dw-radius-sm);display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0}
+.dw-stat-number{font-size:1.6rem;font-weight:800;color:var(--dw-gray-800);line-height:1}
+.dw-stat-label{font-size:.78rem;color:var(--dw-gray-600);font-weight:500;margin-top:.15rem}
+.chart-card{background:#fff;border:1px solid var(--dw-gray-200);border-radius:var(--dw-radius);padding:1.25rem;box-shadow:var(--dw-shadow-sm)}
+.dw-occ-bar-wrap{height:8px;border-radius:999px;background:var(--dw-gray-100);overflow:hidden}
+.dw-occ-bar{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--dw-primary),var(--dw-accent))}
+</style>
+{% endblock %}
+
+{% block admin_content %}
+<div class="d-flex align-items-start justify-content-between mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-bar-chart-line text-primary me-2"></i>System Analytics</h4>
+    <p class="text-muted small mb-0">Live metrics from the database.</p>
+  </div>
+  <button class="btn btn-outline-secondary btn-sm" id="btn-refresh">
+    <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+  </button>
+</div>
+
+<!-- KPI row -->
+<div class="row g-3 mb-4" id="kpi-row">
+  <div class="col-sm-6 col-xl-3"><div class="dw-stat-card">
+    <div class="dw-stat-icon bg-primary bg-opacity-10 text-primary"><i class="bi bi-buildings-fill"></i></div>
+    <div><div class="dw-stat-number" id="k-buildings">—</div><div class="dw-stat-label">Buildings</div></div>
+  </div></div>
+  <div class="col-sm-6 col-xl-3"><div class="dw-stat-card">
+    <div class="dw-stat-icon bg-success bg-opacity-10 text-success"><i class="bi bi-moon-stars-fill"></i></div>
+    <div><div class="dw-stat-number" id="k-vacant">—</div><div class="dw-stat-label">Vacant Beds</div></div>
+  </div></div>
+  <div class="col-sm-6 col-xl-3"><div class="dw-stat-card">
+    <div class="dw-stat-icon bg-warning bg-opacity-10 text-warning"><i class="bi bi-tools"></i></div>
+    <div><div class="dw-stat-number" id="k-maint">—</div><div class="dw-stat-label">Open Maintenance</div></div>
+  </div></div>
+  <div class="col-sm-6 col-xl-3"><div class="dw-stat-card">
+    <div class="dw-stat-icon bg-danger bg-opacity-10 text-danger"><i class="bi bi-calendar-x"></i></div>
+    <div><div class="dw-stat-number" id="k-expiring">—</div><div class="dw-stat-label">Expiring Contracts</div></div>
+  </div></div>
+  <div class="col-sm-6 col-xl-3"><div class="dw-stat-card">
+    <div class="dw-stat-icon bg-info bg-opacity-10 text-info"><i class="bi bi-person-badge-fill"></i></div>
+    <div><div class="dw-stat-number" id="k-employees">—</div><div class="dw-stat-label">Active Employees</div></div>
+  </div></div>
+  <div class="col-sm-6 col-xl-3"><div class="dw-stat-card">
+    <div class="dw-stat-icon bg-primary bg-opacity-10 text-primary"><i class="bi bi-house-check-fill"></i></div>
+    <div><div class="dw-stat-number" id="k-occupied">—</div><div class="dw-stat-label">Occupied Beds</div></div>
+  </div></div>
+  <div class="col-sm-6 col-xl-3"><div class="dw-stat-card">
+    <div class="dw-stat-icon bg-secondary bg-opacity-10 text-secondary"><i class="bi bi-inbox-fill"></i></div>
+    <div><div class="dw-stat-number" id="k-pending">—</div><div class="dw-stat-label">Pending Requests</div></div>
+  </div></div>
+  <div class="col-sm-6 col-xl-3"><div class="dw-stat-card">
+    <div class="dw-stat-icon bg-success bg-opacity-10 text-success"><i class="bi bi-currency-dollar"></i></div>
+    <div><div class="dw-stat-number" id="k-charges">—</div><div class="dw-stat-label">This Month Charges</div></div>
+  </div></div>
+</div>
+
+<!-- Charts row -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="chart-card">
+      <div class="fw-semibold small mb-3"><i class="bi bi-bar-chart me-2 text-primary"></i>Occupancy by Building</div>
+      <canvas id="chartBldg" height="220"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="chart-card">
+      <div class="fw-semibold small mb-3"><i class="bi bi-graph-up me-2 text-primary"></i>Monthly Allocation Trends</div>
+      <canvas id="chartTrend" height="220"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="chart-card">
+      <div class="fw-semibold small mb-3"><i class="bi bi-tools me-2 text-warning"></i>Maintenance by Category</div>
+      <canvas id="chartMaint" height="220"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="chart-card">
+      <div class="fw-semibold small mb-3"><i class="bi bi-receipt me-2 text-success"></i>Monthly Charges</div>
+      <canvas id="chartCharges" height="220"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="chart-card">
+      <div class="fw-semibold small mb-3"><i class="bi bi-graph-up-arrow me-2 text-info"></i>3-Month Projection</div>
+      <canvas id="chartProj" height="220"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Building occupancy table -->
+<div class="dw-card p-3 mb-4">
+  <div class="fw-semibold small mb-3"><i class="bi bi-buildings me-2 text-primary"></i>Building Occupancy Detail</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light">
+        <tr><th class="small">Building</th><th class="small">Total</th><th class="small">Occupied</th><th class="small">Available</th><th class="small">Occupancy</th></tr>
+      </thead>
+      <tbody id="bldg-table-body">
+        <tr><td colspan="5" class="text-muted text-center small py-3">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Upcoming checkouts -->
+<div class="dw-card p-3">
+  <div class="fw-semibold small mb-3"><i class="bi bi-calendar-check me-2 text-warning"></i>Upcoming Checkouts (30 days)</div>
+  <div id="upcoming-checkouts" class="text-muted small">Loading…</div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+let _charts = {};
+
+function destroyChart(id) { if (_charts[id]) { _charts[id].destroy(); delete _charts[id]; } }
+
+async function loadStats() {
+  const r = await fetch("/api/analytics/admin");
+  const d = await r.json();
+  document.getElementById("k-buildings").textContent   = d.total_buildings;
+  document.getElementById("k-vacant").textContent      = d.vacant_beds;
+  document.getElementById("k-maint").textContent       = d.open_maintenance;
+  document.getElementById("k-expiring").textContent    = d.expiring_contracts;
+  document.getElementById("k-employees").textContent   = d.active_employees;
+  document.getElementById("k-occupied").textContent    = d.occupied_beds;
+  document.getElementById("k-pending").textContent     = d.pending_requests;
+  document.getElementById("k-charges").textContent     = d.current_month_charges;
+
+  // Building table
+  const tbody = document.getElementById("bldg-table-body");
+  tbody.innerHTML = d.building_occupancy.map(b => `
+    <tr>
+      <td class="small fw-semibold">${b.name}</td>
+      <td class="small">${b.total}</td>
+      <td class="small text-primary">${b.occupied}</td>
+      <td class="small text-success">${b.available}</td>
+      <td class="small" style="min-width:140px">
+        <div class="d-flex align-items-center gap-2">
+          <div class="dw-occ-bar-wrap flex-grow-1">
+            <div class="dw-occ-bar" style="width:${b.occupancy_pct}%"></div>
+          </div>
+          <span>${b.occupancy_pct}%</span>
+        </div>
+      </td>
+    </tr>`).join("") || `<tr><td colspan="5" class="text-muted text-center small py-3">No data.</td></tr>`;
+
+  // Upcoming checkouts
+  const uc = document.getElementById("upcoming-checkouts");
+  uc.innerHTML = d.upcoming_checkouts.length
+    ? `<div class="table-responsive"><table class="table table-sm mb-0"><thead class="table-light"><tr><th class="small">Employee</th><th class="small">Building / Room</th><th class="small">Check-out</th></tr></thead><tbody>`
+      + d.upcoming_checkouts.map(c =>
+        `<tr><td class="small fw-semibold">${c.employee_name}</td><td class="small text-muted">${c.building_name} / Rm ${c.room_number}</td><td class="small text-warning text-nowrap">${c.check_out_date}</td></tr>`
+      ).join("") + `</tbody></table></div>`
+    : `<div class="text-muted small text-center py-3">No upcoming checkouts in 30 days.</div>`;
+}
+
+async function loadChart(url, id, type, options = {}) {
+  destroyChart(id);
+  const r = await fetch(url);
+  const d = await r.json();
+  const ctx = document.getElementById(id).getContext("2d");
+  _charts[id] = new Chart(ctx, { type, data: d, options: { responsive: true, plugins: { legend: { position: "bottom" } }, ...options } });
+}
+
+async function loadAll() {
+  await loadStats();
+  loadChart("/api/analytics/charts/occupancy-by-building",    "chartBldg",    "bar",   { scales: { y: { beginAtZero: true } } });
+  loadChart("/api/analytics/charts/monthly-trends",           "chartTrend",   "line",  { scales: { y: { beginAtZero: true } } });
+  loadChart("/api/analytics/charts/maintenance-categories",   "chartMaint",   "doughnut");
+  loadChart("/api/analytics/charts/monthly-charges",          "chartCharges", "bar",   { scales: { y: { beginAtZero: true } } });
+  loadChart("/api/analytics/charts/occupancy-projection",     "chartProj",    "line",  { scales: { y: { beginAtZero: true } } });
+}
+
+document.getElementById("btn-refresh").addEventListener("click", loadAll);
+document.addEventListener("DOMContentLoaded", loadAll);
+</script>
+{% endblock %}
