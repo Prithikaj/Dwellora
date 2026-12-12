@@ -1,0 +1,134 @@
+{% extends "resident/base_resident.html" %}
+{% block title %}My Profile{% endblock %}
+
+{% block extra_css %}
+<style>
+.dw-profile-header { background:linear-gradient(135deg,var(--dw-gray-900),#1e3a5f); border-radius:var(--dw-radius); color:#fff; padding:1.5rem; margin-bottom:1.25rem; }
+.dw-avatar-lg { width:60px;height:60px;border-radius:50%;background:rgba(6,182,212,.25);color:var(--dw-accent);font-size:1.4rem;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;border:2px solid rgba(255,255,255,.2); }
+.dw-info-row { display:flex;gap:.35rem;align-items:baseline;padding:.4rem 0;border-bottom:1px solid var(--dw-gray-100); }
+.dw-info-row:last-child { border-bottom:none; }
+.dw-info-label { width:150px;font-size:.78rem;font-weight:600;color:var(--dw-gray-600);flex-shrink:0; }
+.dw-info-value { font-size:.85rem;color:var(--dw-gray-800); }
+</style>
+{% endblock %}
+
+{% block resident_content %}
+<div class="mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-person-circle text-primary me-2"></i>My Profile</h4>
+  <p class="text-muted small mb-0">Your employment and accommodation details</p>
+</div>
+
+{% if not employee %}
+<div class="dw-card p-5 text-center text-muted">
+  <i class="bi bi-person-x fs-2 d-block mb-2 opacity-25"></i>
+  <p class="mb-0">No employee record linked to your account.</p>
+</div>
+{% else %}
+
+<!-- Profile header -->
+<div class="dw-profile-header">
+  <div class="d-flex align-items-center gap-3 flex-wrap">
+    <div class="dw-avatar-lg">{{ employee.full_name[0]|upper }}</div>
+    <div>
+      <h5 class="fw-bold mb-0 text-white">{{ employee.full_name }}</h5>
+      <div class="text-white-50 small">
+        {{ employee.employee_code }}
+        {% if employee.designation %} &bull; {{ employee.designation }}{% endif %}
+      </div>
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        {% if employee.department %}<span class="badge bg-white bg-opacity-10 text-white">{{ employee.department }}</span>{% endif %}
+        {% if employee.worksite %}<span class="badge bg-white bg-opacity-10 text-white">{{ employee.worksite }}</span>{% endif %}
+        <span class="badge bg-white bg-opacity-10 text-white text-capitalize">{{ employee.gender }}</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+
+  <!-- Personal details -->
+  <div class="col-lg-6">
+    <div class="dw-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-person-lines-fill text-primary me-2"></i>Personal Details</h6>
+      <div class="dw-info-row"><span class="dw-info-label">Employee Code</span><span class="dw-info-value fw-semibold">{{ employee.employee_code }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Full Name</span><span class="dw-info-value">{{ employee.full_name }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Email</span><span class="dw-info-value">{{ employee.email or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Phone</span><span class="dw-info-value">{{ employee.phone or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Gender</span><span class="dw-info-value text-capitalize">{{ employee.gender }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Nationality</span><span class="dw-info-value">{{ employee.nationality or '—' }}</span></div>
+    </div>
+  </div>
+
+  <!-- Employment details -->
+  <div class="col-lg-6">
+    <div class="dw-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-briefcase text-warning me-2"></i>Employment</h6>
+      <div class="dw-info-row"><span class="dw-info-label">Department</span><span class="dw-info-value">{{ employee.department or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Designation</span><span class="dw-info-value">{{ employee.designation or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Worksite</span><span class="dw-info-value">{{ employee.worksite or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Shift</span><span class="dw-info-value text-capitalize">{{ employee.shift_timing or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Contract Start</span><span class="dw-info-value">{{ employee.contract_start_date or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Contract End</span>
+        <span class="dw-info-value
+          {% if employee.contract_status == 'expired' %}text-danger fw-semibold
+          {% elif employee.contract_status == 'expiring_soon' %}text-warning fw-semibold
+          {% endif %}">
+          {{ employee.contract_end_date or '—' }}
+          {% if employee.contract_status == 'expiring_soon' %}<i class="bi bi-exclamation-triangle-fill ms-1"></i>{% endif %}
+        </span>
+      </div>
+      <div class="dw-info-row"><span class="dw-info-label">Visa Expiry</span><span class="dw-info-value">{{ employee.visa_expiry_date or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">ID Expiry</span><span class="dw-info-value">{{ employee.id_expiry_date or '—' }}</span></div>
+    </div>
+  </div>
+
+  <!-- Current accommodation -->
+  <div class="col-12">
+    <div class="dw-card p-3">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h6 class="fw-bold mb-0"><i class="bi bi-house-fill text-success me-2"></i>Current Accommodation</h6>
+        <a href="{{ url_for('employees.resident_accommodation_history') }}"
+           class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-clock-history me-1"></i>Full History
+        </a>
+      </div>
+
+      {% if active_alloc %}
+      <div class="row g-3">
+        <div class="col-sm-4">
+          <div class="p-3 rounded bg-success bg-opacity-10 border border-success-subtle text-center">
+            <div class="text-muted small mb-1">Building</div>
+            <div class="fw-bold">{{ active_alloc.building_name or '—' }}</div>
+            <div class="text-muted small">{{ active_alloc.floor_name or '' }}</div>
+          </div>
+        </div>
+        <div class="col-sm-4">
+          <div class="p-3 rounded bg-primary bg-opacity-10 border border-primary-subtle text-center">
+            <div class="text-muted small mb-1">Room &amp; Bed</div>
+            <div class="fw-bold">Room {{ active_alloc.room_number or '—' }}</div>
+            <div class="text-muted small">Bed {{ active_alloc.bed_number or '—' }}</div>
+          </div>
+        </div>
+        <div class="col-sm-4">
+          <div class="p-3 rounded bg-warning bg-opacity-10 border border-warning-subtle text-center">
+            <div class="text-muted small mb-1">Period</div>
+            <div class="fw-bold small">{{ active_alloc.check_in_date }}</div>
+            <div class="text-muted small">→ {{ active_alloc.check_out_date or 'Open-ended' }}</div>
+          </div>
+        </div>
+      </div>
+      {% else %}
+      <div class="text-center py-4 text-muted">
+        <i class="bi bi-house-slash fs-3 d-block mb-2 opacity-25"></i>
+        <p class="mb-2">No active accommodation assigned.</p>
+        <a href="#" class="btn btn-sm btn-primary">
+          <i class="bi bi-plus-circle me-1"></i>Request Accommodation
+        </a>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+{% endif %}
+{% endblock %}

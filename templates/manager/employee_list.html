@@ -1,0 +1,370 @@
+{% extends "manager/base_manager.html" %}
+{% block title %}Employee Directory{% endblock %}
+
+{% block extra_css %}
+<style>
+.dw-filter-bar { background:#fff; border:1px solid var(--dw-gray-200); border-radius:var(--dw-radius); padding:.85rem 1rem; margin-bottom:1.25rem; box-shadow:var(--dw-shadow-sm); }
+.dw-emp-row:hover td { background:var(--dw-primary-light); }
+.contract-active      { color:#15803d; }
+.contract-expiring    { color:#b45309; }
+.contract-expired     { color:#dc2626; }
+.contract-no_contract { color:#6b7280; }
+.sort-link { color:inherit; text-decoration:none; white-space:nowrap; }
+.sort-link:hover { color:var(--dw-primary); }
+</style>
+{% endblock %}
+
+{% block manager_content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-people-fill text-primary me-2"></i>Employee Directory</h4>
+    <p class="text-muted small mb-0">{{ meta.total }} employee{{ 's' if meta.total != 1 else '' }} found</p>
+  </div>
+  {% if current_user.role == 'admin' %}
+  <a href="#" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createEmpModal">
+    <i class="bi bi-person-plus me-1"></i>New Employee
+  </a>
+  {% endif %}
+</div>
+
+<!-- Filter bar -->
+<form method="GET" action="{{ url_for('employees.employee_list') }}" class="dw-filter-bar">
+  <div class="row g-2 align-items-end">
+    <div class="col-sm-6 col-lg-3">
+      <label class="form-label small fw-semibold mb-1">Search</label>
+      <input type="text" name="search" value="{{ filters.search }}"
+             class="form-control form-control-sm" placeholder="Name, code, email…">
+    </div>
+    <div class="col-sm-6 col-lg-2">
+      <label class="form-label small fw-semibold mb-1">Department</label>
+      <select name="department" class="form-select form-select-sm">
+        <option value="">All</option>
+        {% for d in departments %}
+        <option value="{{ d }}" {% if filters.department == d %}selected{% endif %}>{{ d }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-sm-6 col-lg-2">
+      <label class="form-label small fw-semibold mb-1">Nationality</label>
+      <select name="nationality" class="form-select form-select-sm">
+        <option value="">All</option>
+        {% for n in nationalities %}
+        <option value="{{ n }}" {% if filters.nationality == n %}selected{% endif %}>{{ n }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-sm-6 col-lg-1">
+      <label class="form-label small fw-semibold mb-1">Gender</label>
+      <select name="gender" class="form-select form-select-sm">
+        <option value="">All</option>
+        <option value="male"   {% if filters.gender == 'male'   %}selected{% endif %}>Male</option>
+        <option value="female" {% if filters.gender == 'female' %}selected{% endif %}>Female</option>
+      </select>
+    </div>
+    <div class="col-sm-6 col-lg-2">
+      <label class="form-label small fw-semibold mb-1">Contract</label>
+      <select name="contract_status" class="form-select form-select-sm">
+        <option value="">All</option>
+        <option value="active"        {% if filters.contract_status == 'active'        %}selected{% endif %}>Active</option>
+        <option value="expiring_soon" {% if filters.contract_status == 'expiring_soon' %}selected{% endif %}>Expiring Soon</option>
+        <option value="expired"       {% if filters.contract_status == 'expired'       %}selected{% endif %}>Expired</option>
+        <option value="no_contract"   {% if filters.contract_status == 'no_contract'   %}selected{% endif %}>No Contract</option>
+      </select>
+    </div>
+    <div class="col-sm-6 col-lg-1">
+      <label class="form-label small fw-semibold mb-1">Worksite</label>
+      <select name="worksite" class="form-select form-select-sm">
+        <option value="">All</option>
+        {% for w in worksites %}
+        <option value="{{ w }}" {% if filters.worksite == w %}selected{% endif %}>{{ w }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-sm-12 col-lg-1 d-flex gap-1">
+      <button type="submit" class="btn btn-primary btn-sm w-100"><i class="bi bi-search"></i></button>
+      <a href="{{ url_for('employees.employee_list') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-x"></i></a>
+    </div>
+  </div>
+  <input type="hidden" name="sort_by"  value="{{ filters.sort_by }}">
+  <input type="hidden" name="sort_dir" value="{{ filters.sort_dir }}">
+  <input type="hidden" name="per_page" value="20">
+</form>
+
+<!-- Table -->
+<div class="dw-card p-0 overflow-hidden">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="small ps-3">
+            <a href="{{ url_for('employees.employee_list', sort_by='employee_code',
+              sort_dir='asc' if filters.sort_by!='employee_code' or filters.sort_dir=='desc' else 'desc',
+              search=filters.search, department=filters.department,
+              nationality=filters.nationality, gender=filters.gender,
+              contract_status=filters.contract_status, worksite=filters.worksite) }}"
+               class="sort-link">
+              Code
+              {% if filters.sort_by == 'employee_code' %}
+                <i class="bi bi-arrow-{{ 'up' if filters.sort_dir == 'asc' else 'down' }}"></i>
+              {% endif %}
+            </a>
+          </th>
+          <th class="small">
+            <a href="{{ url_for('employees.employee_list', sort_by='full_name',
+              sort_dir='asc' if filters.sort_by!='full_name' or filters.sort_dir=='desc' else 'desc',
+              search=filters.search, department=filters.department,
+              nationality=filters.nationality, gender=filters.gender,
+              contract_status=filters.contract_status, worksite=filters.worksite) }}"
+               class="sort-link">
+              Name
+              {% if filters.sort_by == 'full_name' %}
+                <i class="bi bi-arrow-{{ 'up' if filters.sort_dir == 'asc' else 'down' }}"></i>
+              {% endif %}
+            </a>
+          </th>
+          <th class="small">Email</th>
+          <th class="small">
+            <a href="{{ url_for('employees.employee_list', sort_by='department',
+              sort_dir='asc' if filters.sort_by!='department' or filters.sort_dir=='desc' else 'desc',
+              search=filters.search, department=filters.department,
+              nationality=filters.nationality, gender=filters.gender,
+              contract_status=filters.contract_status, worksite=filters.worksite) }}"
+               class="sort-link">
+              Department
+              {% if filters.sort_by == 'department' %}
+                <i class="bi bi-arrow-{{ 'up' if filters.sort_dir == 'asc' else 'down' }}"></i>
+              {% endif %}
+            </a>
+          </th>
+          <th class="small">Gender</th>
+          <th class="small">Worksite</th>
+          <th class="small">
+            <a href="{{ url_for('employees.employee_list', sort_by='contract_end_date',
+              sort_dir='asc' if filters.sort_by!='contract_end_date' or filters.sort_dir=='desc' else 'desc',
+              search=filters.search, department=filters.department,
+              nationality=filters.nationality, gender=filters.gender,
+              contract_status=filters.contract_status, worksite=filters.worksite) }}"
+               class="sort-link">
+              Contract End
+              {% if filters.sort_by == 'contract_end_date' %}
+                <i class="bi bi-arrow-{{ 'up' if filters.sort_dir == 'asc' else 'down' }}"></i>
+              {% endif %}
+            </a>
+          </th>
+          <th class="small">Status</th>
+          <th class="small"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for emp in employees %}
+        <tr class="dw-emp-row">
+          <td class="ps-3 small fw-semibold text-muted">{{ emp.employee_code }}</td>
+          <td class="small fw-semibold">{{ emp.full_name }}</td>
+          <td class="small text-muted">{{ emp.email or '—' }}</td>
+          <td class="small">{{ emp.department or '—' }}</td>
+          <td class="small text-capitalize">{{ emp.gender }}</td>
+          <td class="small">{{ emp.worksite or '—' }}</td>
+          <td class="small text-nowrap">
+            {% if emp.contract_end_date %}
+              <span class="contract-{{ emp.contract_status }}">
+                {{ emp.contract_end_date }}
+                {% if emp.contract_status == 'expiring_soon' %}<i class="bi bi-exclamation-triangle-fill ms-1"></i>{% endif %}
+                {% if emp.contract_status == 'expired' %}<i class="bi bi-x-circle-fill ms-1"></i>{% endif %}
+              </span>
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if emp.is_active %}
+              <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+            {% else %}
+              <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Inactive</span>
+            {% endif %}
+          </td>
+          <td>
+            <a href="{{ url_for('employees.employee_detail', employee_id=emp.id) }}"
+               class="btn btn-sm btn-outline-secondary" title="View profile">
+              <i class="bi bi-eye"></i>
+            </a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-5">
+          <i class="bi bi-people fs-3 d-block mb-2 opacity-25"></i>
+          No employees match your filters.
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Pagination -->
+  {% if meta.pages > 1 %}
+  <div class="p-3 border-top d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <span class="text-muted small">
+      Page {{ meta.page }} of {{ meta.pages }} &bull; {{ meta.total }} total
+    </span>
+    <nav>
+      <ul class="pagination pagination-sm mb-0">
+        {% if meta.has_prev %}
+        <li class="page-item">
+          <a class="page-link" href="{{ url_for('employees.employee_list', page=meta.page-1,
+            search=filters.search, department=filters.department,
+            nationality=filters.nationality, gender=filters.gender,
+            contract_status=filters.contract_status, worksite=filters.worksite,
+            sort_by=filters.sort_by, sort_dir=filters.sort_dir) }}">‹ Prev</a>
+        </li>
+        {% endif %}
+        {% if meta.has_next %}
+        <li class="page-item">
+          <a class="page-link" href="{{ url_for('employees.employee_list', page=meta.page+1,
+            search=filters.search, department=filters.department,
+            nationality=filters.nationality, gender=filters.gender,
+            contract_status=filters.contract_status, worksite=filters.worksite,
+            sort_by=filters.sort_by, sort_dir=filters.sort_dir) }}">Next ›</a>
+        </li>
+        {% endif %}
+      </ul>
+    </nav>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Create Employee Modal (admin only) -->
+{% if current_user.role == 'admin' %}
+<div class="modal fade" id="createEmpModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold"><i class="bi bi-person-plus-fill text-primary me-2"></i>New Employee</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <form id="create-emp-form">
+        <div class="modal-body pt-0">
+          <div id="create-emp-error" class="alert alert-danger d-none small"></div>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Employee Code *</label>
+              <input name="employee_code" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label small fw-semibold">Full Name *</label>
+              <input name="full_name" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Email *</label>
+              <input name="email" type="email" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Password *</label>
+              <input name="password" type="password" class="form-control form-control-sm" required minlength="8">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Gender *</label>
+              <select name="gender" class="form-select form-select-sm" required>
+                <option value="">— Select —</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Phone</label>
+              <input name="phone" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Nationality</label>
+              <input name="nationality" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Department</label>
+              <input name="department" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Designation</label>
+              <input name="designation" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Worksite</label>
+              <input name="worksite" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Shift</label>
+              <select name="shift_timing" class="form-select form-select-sm">
+                <option value="">— None —</option>
+                <option value="morning">Morning</option>
+                <option value="afternoon">Afternoon</option>
+                <option value="night">Night</option>
+                <option value="rotating">Rotating</option>
+              </select>
+            </div>
+            <div class="col-md-4"></div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Contract Start</label>
+              <input name="contract_start_date" type="date" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Contract End</label>
+              <input name="contract_end_date" type="date" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Visa Expiry</label>
+              <input name="visa_expiry_date" type="date" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">ID Expiry</label>
+              <input name="id_expiry_date" type="date" class="form-control form-control-sm">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="btn-create-emp">
+            <i class="bi bi-check2 me-1"></i>Create Employee
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if current_user.role == 'admin' %}
+<script>
+document.getElementById("create-emp-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("btn-create-emp");
+  const errBox = document.getElementById("create-emp-error");
+  btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+  errBox.classList.add("d-none");
+
+  const fd = new FormData(e.target);
+  const body = {};
+  for (const [k, v] of fd.entries()) { if (v) body[k] = v; }
+
+  try {
+    const r = await fetch("/api/employees", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await r.json();
+    if (r.ok) {
+      window.location.href = "/employees/" + data.id;
+    } else {
+      errBox.textContent = data.error || "An error occurred.";
+      errBox.classList.remove("d-none");
+    }
+  } catch (err) {
+    errBox.textContent = "Network error.";
+    errBox.classList.remove("d-none");
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-check2 me-1"></i>Create Employee';
+  }
+});
+</script>
+{% endif %}
+{% endblock %}

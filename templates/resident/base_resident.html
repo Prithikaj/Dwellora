@@ -29,7 +29,19 @@
         </a>
       </li>
       <li class="nav-item">
-        <a href="#" class="dw-sidebar-link text-muted" title="Coming in Phase 4">
+        <a href="{{ url_for('employees.resident_profile') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'employees.resident_profile' %}active{% endif %}">
+          <i class="bi bi-person-badge"></i> My Profile
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('employees.resident_accommodation_history') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'employees.resident_accommodation_history' %}active{% endif %}">
+          <i class="bi bi-clock-history"></i> Stay History
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="#" class="dw-sidebar-link text-muted" title="Coming soon">
           <i class="bi bi-house-door"></i> My Room
           <span class="badge bg-secondary ms-auto" style="font-size:.6rem;">Soon</span>
         </a>

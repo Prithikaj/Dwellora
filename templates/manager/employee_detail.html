@@ -1,0 +1,345 @@
+{% extends "manager/base_manager.html" %}
+{% block title %}{{ employee.full_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+.dw-profile-header { background:linear-gradient(135deg,var(--dw-gray-900),#1e3a5f); border-radius:var(--dw-radius); color:#fff; padding:1.75rem 2rem; margin-bottom:1.5rem; }
+.dw-avatar-lg { width:68px;height:68px;border-radius:50%;background:rgba(6,182,212,.25);color:var(--dw-accent);font-size:1.6rem;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;border:3px solid rgba(255,255,255,.2); }
+.dw-info-row { display:flex; gap:.35rem; align-items:baseline; padding:.45rem 0; border-bottom:1px solid var(--dw-gray-100); }
+.dw-info-row:last-child { border-bottom:none; }
+.dw-info-label { width:160px; font-size:.78rem; font-weight:600; color:var(--dw-gray-600); flex-shrink:0; }
+.dw-info-value { font-size:.85rem; color:var(--dw-gray-800); }
+.contract-active      { color:#15803d; font-weight:600; }
+.contract-expiring    { color:#b45309; font-weight:600; }
+.contract-expired     { color:#dc2626; font-weight:600; }
+.contract-no_contract { color:#6b7280; }
+</style>
+{% endblock %}
+
+{% block manager_content %}
+<!-- Breadcrumb -->
+<nav aria-label="breadcrumb" class="mb-3">
+  <ol class="breadcrumb small">
+    <li class="breadcrumb-item"><a href="{{ url_for('employees.employee_list') }}">Employees</a></li>
+    <li class="breadcrumb-item active">{{ employee.full_name }}</li>
+  </ol>
+</nav>
+
+<!-- Profile header -->
+<div class="dw-profile-header">
+  <div class="d-flex align-items-center gap-3 flex-wrap">
+    <div class="dw-avatar-lg">{{ employee.full_name[0]|upper }}</div>
+    <div>
+      <h4 class="fw-bold mb-0 text-white">{{ employee.full_name }}</h4>
+      <div class="text-white-50 small mt-1">
+        {{ employee.employee_code }}
+        {% if employee.designation %} &bull; {{ employee.designation }}{% endif %}
+        {% if employee.department %} &bull; {{ employee.department }}{% endif %}
+      </div>
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        {% if employee.is_active %}
+          <span class="badge bg-success bg-opacity-25 text-success border border-success">Active</span>
+        {% else %}
+          <span class="badge bg-danger bg-opacity-25 text-danger border border-danger">Inactive</span>
+        {% endif %}
+        <span class="badge bg-white bg-opacity-10 text-white text-capitalize">{{ employee.gender }}</span>
+        {% if employee.worksite %}
+          <span class="badge bg-white bg-opacity-10 text-white">{{ employee.worksite }}</span>
+        {% endif %}
+        <span class="badge bg-white bg-opacity-10 text-white contract-{{ employee.contract_status }} border-0">
+          Contract: {{ employee.contract_status|replace('_',' ')|title }}
+        </span>
+      </div>
+    </div>
+    {% if is_admin %}
+    <div class="ms-auto d-flex flex-wrap gap-2">
+      <button class="btn btn-outline-light btn-sm" data-bs-toggle="modal" data-bs-target="#editEmpModal">
+        <i class="bi bi-pencil me-1"></i>Edit
+      </button>
+      {% if employee.is_active %}
+      <button class="btn btn-outline-danger btn-sm" id="btn-toggle-active"
+              data-action="deactivate" data-id="{{ employee.id }}">
+        <i class="bi bi-slash-circle me-1"></i>Deactivate
+      </button>
+      {% else %}
+      <button class="btn btn-outline-success btn-sm" id="btn-toggle-active"
+              data-action="reactivate" data-id="{{ employee.id }}">
+        <i class="bi bi-check-circle me-1"></i>Reactivate
+      </button>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-3">
+
+  <!-- Personal & employment details -->
+  <div class="col-lg-6">
+    <div class="dw-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-person-lines-fill text-primary me-2"></i>Employment Details</h6>
+      <div class="dw-info-row"><span class="dw-info-label">Employee Code</span><span class="dw-info-value fw-semibold">{{ employee.employee_code }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Full Name</span><span class="dw-info-value">{{ employee.full_name }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Email</span><span class="dw-info-value">{{ employee.email or '—' }}</span></div>
+      {% if is_admin and employee.phone %}
+      <div class="dw-info-row"><span class="dw-info-label">Phone</span><span class="dw-info-value">{{ employee.phone }}</span></div>
+      {% endif %}
+      <div class="dw-info-row"><span class="dw-info-label">Gender</span><span class="dw-info-value text-capitalize">{{ employee.gender }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Nationality</span><span class="dw-info-value">{{ employee.nationality or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Department</span><span class="dw-info-value">{{ employee.department or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Designation</span><span class="dw-info-value">{{ employee.designation or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Worksite</span><span class="dw-info-value">{{ employee.worksite or '—' }}</span></div>
+      <div class="dw-info-row"><span class="dw-info-label">Shift</span><span class="dw-info-value text-capitalize">{{ employee.shift_timing or '—' }}</span></div>
+    </div>
+  </div>
+
+  <!-- Contract & expiry dates -->
+  <div class="col-lg-6">
+    <div class="dw-card p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-calendar2-check text-warning me-2"></i>Contract & Documents</h6>
+      <div class="dw-info-row">
+        <span class="dw-info-label">Contract Start</span>
+        <span class="dw-info-value">{{ employee.contract_start_date or '—' }}</span>
+      </div>
+      <div class="dw-info-row">
+        <span class="dw-info-label">Contract End</span>
+        <span class="dw-info-value contract-{{ employee.contract_status }}">
+          {{ employee.contract_end_date or '—' }}
+          {% if employee.contract_status == 'expiring_soon' %}
+            <i class="bi bi-exclamation-triangle-fill ms-1 text-warning"></i>
+          {% elif employee.contract_status == 'expired' %}
+            <i class="bi bi-x-circle-fill ms-1 text-danger"></i>
+          {% endif %}
+        </span>
+      </div>
+      {% if is_admin %}
+      <div class="dw-info-row">
+        <span class="dw-info-label">Visa Expiry</span>
+        <span class="dw-info-value">{{ employee.visa_expiry_date or '—' }}</span>
+      </div>
+      <div class="dw-info-row">
+        <span class="dw-info-label">ID Expiry</span>
+        <span class="dw-info-value">{{ employee.id_expiry_date or '—' }}</span>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Current accommodation -->
+  <div class="col-12">
+    <div class="dw-card p-3">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h6 class="fw-bold mb-0"><i class="bi bi-house-fill text-success me-2"></i>Current Accommodation</h6>
+        <a href="{{ url_for('employees.employee_history', employee_id=employee.id) }}"
+           class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-clock-history me-1"></i>Full History
+        </a>
+      </div>
+
+      {% if active_alloc %}
+      <div class="row g-3">
+        <div class="col-md-4">
+          <div class="p-3 rounded bg-success bg-opacity-10 border border-success-subtle">
+            <div class="text-muted small mb-1">Building</div>
+            <div class="fw-bold">{{ active_alloc.building_name or '—' }}</div>
+            <div class="text-muted small">{{ active_alloc.floor_name or '' }}</div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="p-3 rounded bg-primary bg-opacity-10 border border-primary-subtle">
+            <div class="text-muted small mb-1">Room &amp; Bed</div>
+            <div class="fw-bold">Room {{ active_alloc.room_number or '—' }}</div>
+            <div class="text-muted small">Bed {{ active_alloc.bed_number or '—' }}</div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="p-3 rounded bg-warning bg-opacity-10 border border-warning-subtle">
+            <div class="text-muted small mb-1">Dates</div>
+            <div class="fw-bold small">{{ active_alloc.check_in_date }} →</div>
+            <div class="fw-bold small">{{ active_alloc.check_out_date or 'Open-ended' }}</div>
+          </div>
+        </div>
+      </div>
+      {% else %}
+      <div class="text-center py-4 text-muted">
+        <i class="bi bi-house-slash fs-3 d-block mb-2 opacity-25"></i>
+        No active accommodation assigned.
+      </div>
+      {% endif %}
+
+      <!-- Recent history preview -->
+      {% if recent_history %}
+      <div class="mt-3">
+        <div class="text-muted small fw-semibold mb-2">Recent History</div>
+        <div class="table-responsive">
+          <table class="table table-sm table-borderless mb-0">
+            <thead class="table-light">
+              <tr>
+                <th class="small">Building</th>
+                <th class="small">Room</th>
+                <th class="small">Check-in</th>
+                <th class="small">Check-out</th>
+                <th class="small">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for h in recent_history %}
+              <tr>
+                <td class="small">{{ h.building_name or '—' }}</td>
+                <td class="small">{{ h.room_number or '—' }} / {{ h.bed_number or '—' }}</td>
+                <td class="small text-muted text-nowrap">{{ h.check_in_date }}</td>
+                <td class="small text-muted text-nowrap">{{ h.check_out_date or 'Open' }}</td>
+                <td>
+                  <span class="badge bg-secondary-subtle text-secondary text-capitalize">
+                    {{ h.status|replace('_',' ') }}
+                  </span>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+</div><!-- /row -->
+
+<!-- Edit Modal (admin only) -->
+{% if is_admin %}
+<div class="modal fade" id="editEmpModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold"><i class="bi bi-pencil-fill text-primary me-2"></i>Edit Employee</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <form id="edit-emp-form">
+        <div class="modal-body pt-0">
+          <div id="edit-emp-error" class="alert alert-danger d-none small"></div>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Employee Code</label>
+              <input name="employee_code" class="form-control form-control-sm" value="{{ employee.employee_code }}">
+            </div>
+            <div class="col-md-8">
+              <label class="form-label small fw-semibold">Full Name</label>
+              <input name="full_name" class="form-control form-control-sm" value="{{ employee.full_name }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Gender</label>
+              <select name="gender" class="form-select form-select-sm">
+                <option value="male"   {% if employee.gender=='male'   %}selected{% endif %}>Male</option>
+                <option value="female" {% if employee.gender=='female' %}selected{% endif %}>Female</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Phone</label>
+              <input name="phone" class="form-control form-control-sm" value="{{ employee.phone or '' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Nationality</label>
+              <input name="nationality" class="form-control form-control-sm" value="{{ employee.nationality or '' }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Department</label>
+              <input name="department" class="form-control form-control-sm" value="{{ employee.department or '' }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Designation</label>
+              <input name="designation" class="form-control form-control-sm" value="{{ employee.designation or '' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Worksite</label>
+              <input name="worksite" class="form-control form-control-sm" value="{{ employee.worksite or '' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Shift</label>
+              <select name="shift_timing" class="form-select form-select-sm">
+                <option value="">— None —</option>
+                {% for s in ['morning','afternoon','night','rotating'] %}
+                <option value="{{ s }}" {% if employee.shift_timing==s %}selected{% endif %}>{{ s|capitalize }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Contract Start</label>
+              <input name="contract_start_date" type="date" class="form-control form-control-sm" value="{{ employee.contract_start_date or '' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Contract End</label>
+              <input name="contract_end_date" type="date" class="form-control form-control-sm" value="{{ employee.contract_end_date or '' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Visa Expiry</label>
+              <input name="visa_expiry_date" type="date" class="form-control form-control-sm" value="{{ employee.visa_expiry_date or '' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">ID Expiry</label>
+              <input name="id_expiry_date" type="date" class="form-control form-control-sm" value="{{ employee.id_expiry_date or '' }}">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="btn-save-emp">
+            <i class="bi bi-check2 me-1"></i>Save Changes
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if is_admin %}
+<script>
+const EMP_ID = {{ employee.id }};
+
+// Edit form
+document.getElementById("edit-emp-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("btn-save-emp");
+  const errBox = document.getElementById("edit-emp-error");
+  btn.disabled = true;
+  errBox.classList.add("d-none");
+  const fd = new FormData(e.target);
+  const body = {};
+  for (const [k, v] of fd.entries()) { if (v) body[k] = v; }
+  try {
+    const r = await fetch(`/api/employees/${EMP_ID}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await r.json();
+    if (r.ok) {
+      window.location.reload();
+    } else {
+      errBox.textContent = data.error || "An error occurred.";
+      errBox.classList.remove("d-none");
+    }
+  } catch { errBox.textContent = "Network error."; errBox.classList.remove("d-none"); }
+  finally { btn.disabled = false; }
+});
+
+// Deactivate / Reactivate
+document.getElementById("btn-toggle-active")?.addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const action = btn.dataset.action;
+  if (!confirm(`${action === "deactivate" ? "Deactivate" : "Reactivate"} this employee?`)) return;
+  btn.disabled = true;
+  const r = await fetch(`/api/employees/${EMP_ID}/${action}`, { method: "POST" });
+  if (r.ok) window.location.reload();
+  else {
+    const d = await r.json();
+    alert(d.error || "Error.");
+    btn.disabled = false;
+  }
+});
+</script>
+{% endif %}
+{% endblock %}
