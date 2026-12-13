@@ -955,148 +955,16 @@ const DWExplorer = (() => {
   }
 
   /* ================================================================
-     Allocate action — inline modal with employee search
+     Allocate action — uses shared DWAllocModal from dwellora.js
      ================================================================ */
   function beginAllocate(bedId, bedNumber) {
-    let modal = document.getElementById("explorer-alloc-modal");
-    if (!modal) {
-      const div = document.createElement("div");
-      div.innerHTML = `
-      <div class="modal fade" id="explorer-alloc-modal" tabindex="-1">
-        <div class="modal-dialog modal-dialog-centered">
-          <div class="modal-content">
-            <div class="modal-header">
-              <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle-fill text-success me-2"></i>Allocate Bed</h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-              <div id="ea-error" class="alert alert-danger d-none small mb-3"></div>
-              <div id="ea-success" class="alert alert-success d-none small mb-3"></div>
-              <div class="alert alert-primary py-2 small mb-3" id="ea-bed-label"></div>
-              <input type="hidden" id="ea-bed-id">
-              <div class="mb-3">
-                <label class="form-label small fw-semibold required-star">Employee</label>
-                <input type="text" id="ea-emp-search" class="form-control form-control-sm"
-                       placeholder="Search by name or employee code..." autocomplete="off">
-                <div id="ea-emp-dd" class="border rounded shadow-sm bg-white d-none mt-1"
-                     style="max-height:180px;overflow-y:auto;position:relative;z-index:9999"></div>
-                <input type="hidden" id="ea-emp-id">
-                <div id="ea-emp-chosen" class="text-success small mt-1 d-none fw-semibold">
-                  <i class="bi bi-check-circle me-1"></i><span></span>
-                </div>
-              </div>
-              <div class="row g-2">
-                <div class="col-6">
-                  <label class="form-label small fw-semibold required-star">Check-in Date</label>
-                  <input type="date" id="ea-checkin" class="form-control form-control-sm">
-                </div>
-                <div class="col-6">
-                  <label class="form-label small fw-semibold">Check-out Date</label>
-                  <input type="date" id="ea-checkout" class="form-control form-control-sm">
-                </div>
-              </div>
-            </div>
-            <div class="modal-footer">
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-              <button type="button" class="btn btn-success btn-sm fw-semibold" id="ea-confirm-btn">
-                <i class="bi bi-check2-circle me-1"></i>Confirm Allocation
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>`;
-      document.body.appendChild(div);
-      modal = document.getElementById("explorer-alloc-modal");
-
-      // Employee search with debounce
-      let _t;
-      document.getElementById("ea-emp-search").addEventListener("input", e => {
-        clearTimeout(_t);
-        const q = e.target.value.trim();
-        document.getElementById("ea-emp-id").value = "";
-        document.getElementById("ea-emp-chosen").classList.add("d-none");
-        const dd = document.getElementById("ea-emp-dd");
-        if (q.length < 2) { dd.classList.add("d-none"); return; }
-        _t = setTimeout(async () => {
-          const r = await fetch(`/api/employees?search=${encodeURIComponent(q)}&per_page=8`);
-          const data = await r.json();
-          if (!data.employees?.length) {
-            dd.innerHTML = `<div class="p-2 text-muted small">No employees found</div>`;
-          } else {
-            dd.innerHTML = data.employees.map(emp =>
-              `<div class="p-2 border-bottom hover-bg" style="cursor:pointer" data-id="${emp.id}"
-                    data-name="${_esc(emp.full_name)} (${_esc(emp.employee_code)})"
-                    onmousedown="DWExplorer._selectEmployee(${emp.id},'${_esc(emp.full_name)} (${_esc(emp.employee_code)})')">
-                <strong class="small">${_esc(emp.full_name)}</strong>
-                <span class="text-muted small ms-1">${_esc(emp.employee_code)}</span>
-                ${emp.department ? `<span class="badge bg-secondary-subtle text-secondary ms-1" style="font-size:.65rem">${_esc(emp.department)}</span>` : ""}
-              </div>`
-            ).join("");
-          }
-          dd.classList.remove("d-none");
-        }, 280);
-      });
-      document.getElementById("ea-emp-search").addEventListener("blur", () => {
-        setTimeout(() => document.getElementById("ea-emp-dd").classList.add("d-none"), 200);
-      });
-
-      document.getElementById("ea-confirm-btn").addEventListener("click", async () => {
-        const bedId  = document.getElementById("ea-bed-id").value;
-        const empId  = document.getElementById("ea-emp-id").value;
-        const ci     = document.getElementById("ea-checkin").value;
-        const co     = document.getElementById("ea-checkout").value;
-        const errBox = document.getElementById("ea-error");
-        errBox.classList.add("d-none");
-        if (!empId) { errBox.textContent = "Please search and select an employee."; errBox.classList.remove("d-none"); return; }
-        if (!ci)    { errBox.textContent = "Check-in date is required."; errBox.classList.remove("d-none"); return; }
-        const btn = document.getElementById("ea-confirm-btn");
-        btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Allocating...';
-        try {
-          const r = await fetch("/api/allocations", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ employee_id: parseInt(empId), bed_id: parseInt(bedId), check_in_date: ci, check_out_date: co || null }),
-          });
-          const data = await r.json();
-          if (r.ok) {
-            document.getElementById("ea-error").classList.add("d-none");
-            document.getElementById("ea-success").textContent = "Allocation created successfully! Redirecting...";
-            document.getElementById("ea-success").classList.remove("d-none");
-            setTimeout(() => window.location.href = "/allocations/" + data.id, 1200);
-          } else {
-            errBox.textContent = data.error || "Failed to create allocation.";
-            errBox.classList.remove("d-none");
-            btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Confirm Allocation';
-          }
-        } catch {
-          errBox.textContent = "Network error. Please try again.";
-          errBox.classList.remove("d-none");
-          btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Confirm Allocation';
-        }
-      });
-    }
-
-    // Reset and open
-    document.getElementById("ea-bed-id").value = bedId;
-    document.getElementById("ea-bed-label").textContent = `Bed ${bedNumber}`;
-    document.getElementById("ea-emp-search").value = "";
-    document.getElementById("ea-emp-id").value = "";
-    document.getElementById("ea-emp-chosen").classList.add("d-none");
-    document.getElementById("ea-emp-dd").classList.add("d-none");
-    document.getElementById("ea-error").classList.add("d-none");
-    document.getElementById("ea-success").classList.add("d-none");
-    // Default check-in to today
-    const today = new Date().toISOString().split('T')[0];
-    document.getElementById("ea-checkin").value = _checkIn || today;
-    document.getElementById("ea-checkout").value = _checkOut || "";
-    new bootstrap.Modal(modal).show();
-  }
-
-  function _selectEmployee(id, name) {
-    document.getElementById("ea-emp-id").value = id;
-    document.getElementById("ea-emp-search").value = name;
-    document.getElementById("ea-emp-chosen").querySelector("span").textContent = name;
-    document.getElementById("ea-emp-chosen").classList.remove("d-none");
-    document.getElementById("ea-emp-dd").classList.add("d-none");
+    DWAllocModal.open(
+      bedId,
+      `Bed ${bedNumber}`,
+      _checkIn || new Date().toISOString().split('T')[0],
+      _checkOut || '',
+      () => window.location.reload()
+    );
   }
 
   /* ---- Public API ------------------------------------------- */

@@ -20,7 +20,7 @@ venv/
 env/
 ENV/
 
-# --- Environment & secrets -----------------------------------
+# --- Environment & secrets (NEVER commit these) -------------
 .env
 *.env
 !.env.example
@@ -39,8 +39,8 @@ dmypy.json
 
 # --- Flask / app artifacts -----------------------------------
 instance/
-dwellora.log
 *.log
+dwellora.log
 
 # --- Uploads (user-generated content) -----------------------
 static/uploads/*
@@ -62,3 +62,11 @@ desktop.ini
 
 # --- Docker --------------------------------------------------
 docker-compose.override.yml
+
+# --- Debug/test scripts (not needed in repo) ----------------
+debug_api.py
+debug_routes.py
+verify_fix.py
+verify_csrf.py
+verify_all.py
+check_routes.py

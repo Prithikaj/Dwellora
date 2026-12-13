@@ -3,13 +3,12 @@
 
 {% block extra_css %}
 <style>
-.dw-search-card{background:#fff;border:1px solid var(--dw-gray-200);border-radius:var(--dw-radius);padding:1.1rem;cursor:pointer;transition:transform .15s,box-shadow .15s,border-color .15s}
-.dw-search-card:hover{transform:translateY(-2px);box-shadow:var(--dw-shadow);border-color:var(--dw-primary)}
-.dw-search-card.selected{border-color:var(--dw-primary);background:var(--dw-primary-light)}
-.amenity-tag{background:var(--dw-gray-100);color:var(--dw-gray-600);font-size:.68rem;font-weight:600;padding:.15rem .45rem;border-radius:999px;text-transform:capitalize}
-.state-box{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:200px;color:var(--dw-gray-600);gap:.5rem;text-align:center}
-.dw-spinner{width:2rem;height:2rem;border:3px solid var(--dw-gray-200);border-top-color:var(--dw-primary);border-radius:50%;animation:spin .7s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
+.bed-card{background:#fff;border:1px solid #e2e8f0;border-radius:.75rem;padding:1.1rem;transition:all .15s;cursor:default}
+.bed-card:hover{box-shadow:0 4px 16px rgba(0,0,0,.08);border-color:#2563eb;transform:translateY(-2px)}
+.amenity-tag{background:#f1f5f9;color:#64748b;font-size:.68rem;font-weight:600;padding:.15rem .45rem;border-radius:999px;text-transform:capitalize}
+.state-box{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:200px;color:#94a3b8;gap:.6rem;text-align:center}
+.dw-spin{width:2rem;height:2rem;border:3px solid #e2e8f0;border-top-color:#2563eb;border-radius:50%;animation:sp .65s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
 </style>
 {% endblock %}
 
@@ -17,15 +16,15 @@
 <div class="d-flex align-items-start justify-content-between mb-3">
   <div>
     <h4 class="fw-bold mb-0"><i class="bi bi-search text-primary me-2"></i>Find Available Beds</h4>
-    <p class="text-muted small mb-0">Search vacant beds by date range, building, type and amenities.</p>
+    <p class="text-muted small mb-0">Search vacant beds and allocate directly to an employee.</p>
   </div>
 </div>
 
-<!-- Search filters -->
-<div class="dw-card p-3 mb-3">
-  <div class="row g-2 align-items-end" id="search-form">
+<!-- Filters -->
+<div class="dw-card p-3 mb-4">
+  <div class="row g-2 align-items-end">
     <div class="col-sm-6 col-md-3">
-      <label class="form-label small fw-semibold mb-1">Check-in Date *</label>
+      <label class="form-label small fw-semibold mb-1 required-star">Check-in Date</label>
       <input type="date" id="f-checkin" class="form-control form-control-sm">
     </div>
     <div class="col-sm-6 col-md-3">
@@ -52,7 +51,7 @@
         <option value="dormitory">Dormitory</option>
       </select>
     </div>
-    <div class="col-sm-6 col-md-2">
+    <div class="col-sm-6 col-md-1">
       <label class="form-label small fw-semibold mb-1">Gender</label>
       <select id="f-gender" class="form-select form-select-sm">
         <option value="">All</option>
@@ -65,136 +64,116 @@
       <label class="form-label small fw-semibold mb-1">Max Rent</label>
       <input type="number" id="f-max-rent" class="form-control form-control-sm" placeholder="e.g. 1500">
     </div>
-    <div class="col-sm-6 col-md-3">
-      <label class="form-label small fw-semibold mb-1">Amenities (comma-sep.)</label>
-      <input type="text" id="f-amenities" class="form-control form-control-sm" placeholder="wifi, ac">
-    </div>
     <div class="col-sm-6 col-md-2">
-      <label class="form-label small fw-semibold mb-1">Sort By</label>
-      <select id="f-sort" class="form-select form-select-sm">
-        <option value="monthly_rent">Rent</option>
-        <option value="building_name">Building</option>
-        <option value="room_number">Room</option>
-        <option value="floor_number">Floor</option>
-      </select>
+      <label class="form-label small fw-semibold mb-1">Amenities</label>
+      <input type="text" id="f-amenities" class="form-control form-control-sm" placeholder="wifi, ac">
     </div>
     <div class="col-sm-12 col-md-2 d-flex gap-1 align-items-end">
       <button class="btn btn-primary btn-sm w-100" id="btn-search">
         <i class="bi bi-search me-1"></i>Search
       </button>
-      <button class="btn btn-outline-secondary btn-sm" id="btn-clear">
-        <i class="bi bi-x"></i>
-      </button>
+      <button class="btn btn-outline-secondary btn-sm" id="btn-clear"><i class="bi bi-x"></i></button>
     </div>
   </div>
 </div>
 
 <!-- Results -->
 <div id="results-area">
-  <div class="state-box text-muted">
-    <i class="bi bi-calendar-search" style="font-size:2rem;opacity:.3"></i>
-    <span class="small">Enter a check-in date and click Search.</span>
+  <div class="state-box">
+    <i class="bi bi-calendar-search" style="font-size:2.5rem;opacity:.2"></i>
+    <span class="small fw-semibold">Enter a check-in date and click Search</span>
   </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-let _currentPage = 1;
-const perPage = 20;
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("f-checkin").value = new Date().toISOString().split("T")[0];
+});
 
-document.getElementById("btn-search").addEventListener("click", () => { _currentPage = 1; doSearch(); });
+document.getElementById("btn-search").addEventListener("click", () => doSearch(1));
 document.getElementById("btn-clear").addEventListener("click", () => {
-  ["f-checkin","f-checkout","f-building","f-room-type","f-gender","f-max-rent","f-amenities"].forEach(id => {
-    const el = document.getElementById(id);
-    el.value = el.tagName === "SELECT" ? "" : "";
-  });
-  document.getElementById("results-area").innerHTML = `
-    <div class="state-box text-muted">
-      <i class="bi bi-calendar-search" style="font-size:2rem;opacity:.3"></i>
-      <span class="small">Enter a check-in date and click Search.</span>
-    </div>`;
+  ["f-checkin","f-checkout","f-building","f-room-type","f-gender","f-max-rent","f-amenities"]
+    .forEach(id => { const el = document.getElementById(id); if(el) el.value=""; });
+  document.getElementById("results-area").innerHTML = `<div class="state-box"><i class="bi bi-calendar-search" style="font-size:2.5rem;opacity:.2"></i><span class="small">Enter a check-in date and click Search.</span></div>`;
 });
 
 async function doSearch(page) {
-  page = page || _currentPage;
   const ci = document.getElementById("f-checkin").value;
-  if (!ci) { alert("Check-in date is required."); return; }
-
-  const params = new URLSearchParams({ check_in: ci, page, per_page: perPage });
-  const co        = document.getElementById("f-checkout").value;
-  const building  = document.getElementById("f-building").value;
-  const roomType  = document.getElementById("f-room-type").value;
-  const gender    = document.getElementById("f-gender").value;
-  const maxRent   = document.getElementById("f-max-rent").value;
-  const amenities = document.getElementById("f-amenities").value;
-  const sort      = document.getElementById("f-sort").value;
-
-  if (co)        params.set("check_out", co);
-  if (building)  params.set("building_id", building);
-  if (roomType)  params.set("room_type", roomType);
-  if (gender)    params.set("gender_eligibility", gender);
-  if (maxRent)   params.set("max_rent", maxRent);
-  if (amenities) params.set("amenities", amenities);
-  if (sort)      params.set("sort_by", sort);
+  if (!ci) { DWToast.warning("Check-in date is required."); return; }
+  const qs = new URLSearchParams({ check_in: ci, page: page||1, per_page: 20 });
+  const co    = document.getElementById("f-checkout").value;
+  const bldg  = document.getElementById("f-building").value;
+  const rt    = document.getElementById("f-room-type").value;
+  const gen   = document.getElementById("f-gender").value;
+  const rent  = document.getElementById("f-max-rent").value;
+  const amen  = document.getElementById("f-amenities").value;
+  if (co)   qs.set("check_out", co);
+  if (bldg) qs.set("building_id", bldg);
+  if (rt)   qs.set("room_type", rt);
+  if (gen)  qs.set("gender_eligibility", gen);
+  if (rent) qs.set("max_rent", rent);
+  if (amen) qs.set("amenities", amen);
+  qs.set("sort_by", "monthly_rent");
 
   const area = document.getElementById("results-area");
-  area.innerHTML = `<div class="state-box"><div class="dw-spinner"></div><span class="small text-muted">Searching…</span></div>`;
-
+  area.innerHTML = `<div class="state-box"><div class="dw-spin"></div><span class="small text-muted mt-2">Searching…</span></div>`;
   try {
-    const r = await fetch("/api/beds/search?" + params.toString());
+    const r = await fetch("/api/beds/search?" + qs);
     const data = await r.json();
-    if (!r.ok) { area.innerHTML = `<div class="state-box text-danger"><i class="bi bi-exclamation-triangle-fill" style="font-size:2rem"></i><span>${data.error||"Error"}</span></div>`; return; }
-    renderResults(data.beds, data.meta);
-  } catch(e) {
+    if (!r.ok) {
+      area.innerHTML = `<div class="state-box text-danger"><i class="bi bi-exclamation-triangle" style="font-size:2rem"></i><span>${data.error||"Search failed."}</span></div>`;
+      return;
+    }
+    renderResults(data.beds, data.meta, ci, co);
+  } catch {
     area.innerHTML = `<div class="state-box text-danger"><i class="bi bi-wifi-off" style="font-size:2rem"></i><span>Network error.</span></div>`;
   }
 }
 
-function renderResults(beds, meta) {
+function renderResults(beds, meta, ci, co) {
   const area = document.getElementById("results-area");
   if (!beds.length) {
-    area.innerHTML = `<div class="state-box"><i class="bi bi-calendar-x" style="font-size:2rem;opacity:.3"></i><span class="fw-semibold">No available beds found for these filters.</span></div>`;
+    area.innerHTML = `<div class="state-box"><i class="bi bi-moon-stars" style="font-size:2rem;opacity:.3"></i><span class="fw-semibold">No available beds found.</span><span class="small text-muted">Try different dates or filters.</span></div>`;
     return;
   }
-
-  let html = `<div class="d-flex align-items-center justify-content-between mb-2">
-    <span class="text-muted small">${meta.total} bed${meta.total!==1?'s':''} available</span>
-    <span class="text-muted small">Page ${meta.page} of ${meta.pages}</span>
-  </div><div class="row g-3" id="bed-cards">`;
+  let html = `
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+      <span class="text-muted small"><strong>${meta.total}</strong> bed${meta.total!==1?"s":""} available</span>
+      <span class="text-muted small">Page ${meta.page} of ${meta.pages}</span>
+    </div>
+    <div class="row g-3">`;
 
   for (const b of beds) {
-    const amenHtml = b.amenities.length ? b.amenities.map(a=>`<span class="amenity-tag">${a}</span>`).join("") : `<span class="text-muted" style="font-size:.75rem">None listed</span>`;
+    const amen = b.amenities.length ? b.amenities.map(a=>`<span class="amenity-tag">${a}</span>`).join("") : "";
     html += `
     <div class="col-sm-6 col-xl-4">
-      <div class="dw-search-card" data-bed-id="${b.bed_id}">
-        <div class="d-flex align-items-start justify-content-between mb-1">
+      <div class="bed-card">
+        <div class="d-flex justify-content-between align-items-start mb-2">
           <div>
-            <div class="fw-bold">${b.building_name}</div>
-            <div class="text-muted small">${b.floor_name||'Floor '+b.floor_number} &bull; Room ${b.room_number} &bull; Bed ${b.bed_number}</div>
+            <div class="fw-bold small">${b.building_name}</div>
+            <div class="text-muted" style="font-size:.74rem">${b.floor_name||"Floor "+b.floor_number} · Room ${b.room_number} · Bed ${b.bed_number}</div>
           </div>
           <span class="badge bg-success-subtle text-success border border-success-subtle">Available</span>
         </div>
-        <div class="d-flex flex-wrap gap-1 my-2">
-          <span class="badge bg-primary-subtle text-primary border border-primary-subtle text-capitalize">${b.room_type}</span>
-          <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle text-capitalize">${b.gender_eligibility}</span>
-          <span class="badge bg-warning-subtle text-warning border border-warning-subtle">AED ${b.monthly_rent}/mo</span>
+        <div class="d-flex flex-wrap gap-1 mb-2">
+          <span class="badge bg-primary-subtle text-primary border text-capitalize">${b.room_type}</span>
+          <span class="badge bg-secondary-subtle text-secondary border text-capitalize">${b.gender_eligibility}</span>
+          <span class="badge bg-warning-subtle text-warning border">${b.monthly_rent}/mo</span>
         </div>
-        <div class="d-flex flex-wrap gap-1 mb-2">${amenHtml}</div>
-        <div class="d-flex justify-content-between align-items-center mt-2">
-          <span class="text-muted" style="font-size:.75rem">${b.worksite||''}</span>
-          <button class="btn btn-sm btn-primary btn-allocate" data-bed-id="${b.bed_id}"
-                  data-bed-num="${b.bed_number}" data-room="${b.room_number}"
-                  data-building="${b.building_name}">
-            <i class="bi bi-plus-circle me-1"></i>Allocate
-          </button>
-        </div>
+        ${amen ? `<div class="d-flex flex-wrap gap-1 mb-2">${amen}</div>` : ""}
+        <div class="text-muted mb-2" style="font-size:.73rem">${b.worksite||""}</div>
+        <button class="btn btn-success btn-sm w-100 fw-semibold btn-alloc"
+                data-bed-id="${b.bed_id}"
+                data-label="Bed ${b.bed_number} · Room ${b.room_number} · ${b.building_name}">
+          <i class="bi bi-plus-circle me-1"></i>Allocate
+        </button>
       </div>
     </div>`;
   }
   html += `</div>`;
 
-  // Pagination
   if (meta.pages > 1) {
     html += `<div class="mt-3 d-flex justify-content-center gap-2">`;
     if (meta.has_prev) html += `<button class="btn btn-sm btn-outline-secondary" onclick="doSearch(${meta.page-1})">‹ Prev</button>`;
@@ -204,138 +183,18 @@ function renderResults(beds, meta) {
 
   area.innerHTML = html;
 
-  // Wire allocate buttons
-  document.querySelectorAll(".btn-allocate").forEach(btn => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      openAllocateModal(btn.dataset.bedId, btn.dataset.bedNum, btn.dataset.room, btn.dataset.building);
+  // Wire allocate buttons — uses shared DWAllocModal from dwellora.js
+  document.querySelectorAll(".btn-alloc").forEach(btn => {
+    btn.addEventListener("click", () => {
+      DWAllocModal.open(
+        btn.dataset.bedId,
+        btn.dataset.label,
+        document.getElementById("f-checkin").value,
+        document.getElementById("f-checkout").value,
+        null
+      );
     });
   });
 }
-
-// --- Allocate modal ---
-function openAllocateModal(bedId, bedNum, room, building) {
-  document.getElementById("modal-bed-label").textContent = `Bed ${bedNum} · Room ${room} · ${building}`;
-  document.getElementById("modal-bed-id").value = bedId;
-  document.getElementById("modal-checkin").value = document.getElementById("f-checkin").value;
-  document.getElementById("modal-checkout").value = document.getElementById("f-checkout").value;
-  document.getElementById("alloc-error").classList.add("d-none");
-  new bootstrap.Modal(document.getElementById("allocateModal")).show();
-}
-
-document.addEventListener("DOMContentLoaded", () => {
-  // Set default check-in to today
-  const today = new Date().toISOString().split('T')[0];
-  document.getElementById("f-checkin").value = today;
-
-  // Build allocation modal
-  if (!document.getElementById("allocateModal")) {
-    const div = document.createElement("div");
-    div.innerHTML = `
-    <div class="modal fade" id="allocateModal" tabindex="-1">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle-fill text-primary me-2"></i>Create Allocation</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-          </div>
-          <div class="modal-body">
-            <div id="alloc-error" class="alert alert-danger d-none small mb-3"></div>
-            <div class="alert alert-primary py-2 small mb-3" id="modal-bed-label"></div>
-            <input type="hidden" id="modal-bed-id">
-            <div class="mb-3">
-              <label class="form-label small fw-semibold">Search Employee *</label>
-              <input type="text" id="modal-emp-search" class="form-control form-control-sm"
-                     placeholder="Type name or employee code..." autocomplete="off">
-              <div id="emp-dropdown" class="list-group mt-1 d-none" style="max-height:200px;overflow-y:auto;position:relative;z-index:9999"></div>
-              <input type="hidden" id="modal-emp-id">
-              <div id="modal-emp-name" class="text-success small mt-1 d-none"><i class="bi bi-check-circle me-1"></i><span></span></div>
-            </div>
-            <div class="row g-2">
-              <div class="col-6">
-                <label class="form-label small fw-semibold">Check-in Date *</label>
-                <input type="date" id="modal-checkin" class="form-control form-control-sm" required>
-              </div>
-              <div class="col-6">
-                <label class="form-label small fw-semibold">Check-out Date</label>
-                <input type="date" id="modal-checkout" class="form-control form-control-sm">
-              </div>
-            </div>
-          </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-confirm-alloc">
-              <i class="bi bi-check2 me-1"></i>Confirm Allocation
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>`;
-    document.body.appendChild(div);
-
-    // Employee live search
-    let _searchTimer;
-    document.getElementById("modal-emp-search").addEventListener("input", (e) => {
-      clearTimeout(_searchTimer);
-      const q = e.target.value.trim();
-      document.getElementById("modal-emp-id").value = "";
-      document.getElementById("modal-emp-name").classList.add("d-none");
-      if (q.length < 2) { document.getElementById("emp-dropdown").classList.add("d-none"); return; }
-      _searchTimer = setTimeout(async () => {
-        const r = await fetch(`/api/employees?search=${encodeURIComponent(q)}&per_page=10`);
-        const data = await r.json();
-        const dd = document.getElementById("emp-dropdown");
-        if (!data.employees?.length) { dd.innerHTML = `<div class="list-group-item small text-muted">No employees found</div>`; dd.classList.remove("d-none"); return; }
-        dd.innerHTML = data.employees.map(e =>
-          `<button type="button" class="list-group-item list-group-item-action small"
-                   data-id="${e.id}" data-name="${e.full_name} (${e.employee_code})">
-             <strong>${e.full_name}</strong>
-             <span class="text-muted ms-1">${e.employee_code}</span>
-             ${e.department ? `<span class="badge bg-secondary-subtle text-secondary ms-1">${e.department}</span>` : ''}
-           </button>`
-        ).join("");
-        dd.classList.remove("d-none");
-        dd.querySelectorAll("button").forEach(btn => {
-          btn.addEventListener("click", () => {
-            document.getElementById("modal-emp-id").value = btn.dataset.id;
-            document.getElementById("modal-emp-search").value = btn.dataset.name;
-            document.getElementById("modal-emp-name").querySelector("span").textContent = btn.dataset.name;
-            document.getElementById("modal-emp-name").classList.remove("d-none");
-            dd.classList.add("d-none");
-          });
-        });
-      }, 300);
-    });
-
-    document.getElementById("btn-confirm-alloc").addEventListener("click", async () => {
-      const bedId  = document.getElementById("modal-bed-id").value;
-      const empId  = document.getElementById("modal-emp-id").value;
-      const ci     = document.getElementById("modal-checkin").value;
-      const co     = document.getElementById("modal-checkout").value;
-      const errBox = document.getElementById("alloc-error");
-      errBox.classList.add("d-none");
-      if (!empId) { errBox.textContent = "Please search and select an employee."; errBox.classList.remove("d-none"); return; }
-      if (!ci) { errBox.textContent = "Check-in date is required."; errBox.classList.remove("d-none"); return; }
-
-      const btn = document.getElementById("btn-confirm-alloc");
-      btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Allocating...';
-      try {
-        const r = await fetch("/api/allocations", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ employee_id: parseInt(empId), bed_id: parseInt(bedId), check_in_date: ci, check_out_date: co || null }),
-        });
-        const data = await r.json();
-        if (r.ok) {
-          bootstrap.Modal.getInstance(document.getElementById("allocateModal")).hide();
-          window.location.href = "/allocations/" + data.id;
-        } else {
-          errBox.textContent = data.error || "Failed to create allocation.";
-          errBox.classList.remove("d-none");
-        }
-      } catch { errBox.textContent = "Network error. Please try again."; errBox.classList.remove("d-none"); }
-      finally { btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2 me-1"></i>Confirm Allocation'; }
-    });
-  }
-});
 </script>
 {% endblock %}

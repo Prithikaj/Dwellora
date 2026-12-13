@@ -152,23 +152,54 @@
 {% block extra_js %}
 <script>
 const REQ_ID = {{ req.id }};
+const REQ_CATEGORY = "{{ req.category }}";
 const assignModal = new bootstrap.Modal(document.getElementById("assignModal"));
 
-function openAssignModal(){ assignModal.show(); }
+function openAssignModal() {
+  document.getElementById("assign-err").classList.add("d-none");
+  document.getElementById("assign-notes").value = "";
+  document.getElementById("tech-select").value = "";
+  assignModal.show();
+  // AI suggest technician after modal opens
+  setTimeout(() => {
+    DWAISuggest.recommendTechnician(REQ_CATEGORY, "tech-select");
+  }, 300);
+}
 
 document.getElementById("btn-confirm-assign").addEventListener("click", async () => {
   const techId = document.getElementById("tech-select").value;
   const notes  = document.getElementById("assign-notes").value;
   const errBox = document.getElementById("assign-err");
   errBox.classList.add("d-none");
-  if (!techId) { errBox.textContent = "Please select a technician."; errBox.classList.remove("d-none"); return; }
-  const r = await fetch(`/api/maintenance/${REQ_ID}/assign`, {
-    method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({technician_id: parseInt(techId), notes}),
-  });
-  const data = await r.json();
-  if (r.ok) window.location.reload();
-  else { errBox.textContent = data.error || "Failed."; errBox.classList.remove("d-none"); }
+  if (!techId) {
+    errBox.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>Please select a technician.';
+    errBox.classList.remove("d-none"); return;
+  }
+  const btn = document.getElementById("btn-confirm-assign");
+  btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Assigning…';
+  try {
+    const r = await fetch(`/api/maintenance/${REQ_ID}/assign`, {
+      method: "POST",
+      body: JSON.stringify({ technician_id: parseInt(techId), notes }),
+    });
+    const data = await r.json();
+    if (r.ok) {
+      assignModal.hide();
+      DWSounds.success();
+      DWToast.success("Technician assigned successfully!");
+      setTimeout(() => window.location.reload(), 800);
+    } else {
+      errBox.innerHTML = `<i class="bi bi-exclamation-octagon me-1"></i>${data.error || "Failed to assign."}`;
+      errBox.classList.remove("d-none");
+      DWSounds.error();
+      btn.disabled = false; btn.innerHTML = 'Assign';
+    }
+  } catch {
+    errBox.innerHTML = '<i class="bi bi-wifi-off me-1"></i>Network error. Please try again.';
+    errBox.classList.remove("d-none");
+    DWSounds.error();
+    btn.disabled = false; btn.innerHTML = 'Assign';
+  }
 });
 
 async function doAction(action) {
@@ -176,13 +207,23 @@ async function doAction(action) {
   if (notes === null) return;
   const errBox = document.getElementById("action-err");
   errBox.classList.add("d-none");
+  const btn = document.querySelector(`[onclick="doAction('${action}')"]`);
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
   const r = await fetch(`/api/maintenance/${REQ_ID}/${action}`, {
-    method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({notes}),
+    method: "POST",
+    body: JSON.stringify({ notes }),
   });
   const data = await r.json();
-  if (r.ok) window.location.reload();
-  else { errBox.textContent = data.error || "Action failed."; errBox.classList.remove("d-none"); }
+  if (r.ok) {
+    DWSounds.success();
+    DWToast.success(`Request ${action.replace('-',' ')} successfully.`);
+    setTimeout(() => window.location.reload(), 800);
+  } else {
+    errBox.innerHTML = `<i class="bi bi-exclamation-octagon me-1"></i>${data.error || "Action failed."}`;
+    errBox.classList.remove("d-none");
+    DWSounds.error();
+    if (btn) { btn.disabled = false; }
+  }
 }
 </script>
 {% endblock %}

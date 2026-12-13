@@ -60,8 +60,11 @@
           </td>
           <td>
             {% if r.status == 'pending' %}
-            <button class="btn btn-sm btn-success btn-approve" data-id="{{ r.id }}"
-                    data-ci="{{ r.requested_check_in or '' }}" data-co="{{ r.requested_check_out or '' }}">
+            <button class="btn btn-sm btn-success btn-approve"
+                    data-id="{{ r.id }}"
+                    data-ci="{{ r.requested_check_in or '' }}"
+                    data-co="{{ r.requested_check_out or '' }}"
+                    data-emp-id="{{ r.employee_id }}">
               <i class="bi bi-check2"></i>
             </button>
             <button class="btn btn-sm btn-outline-danger btn-reject" data-id="{{ r.id }}">
@@ -94,153 +97,211 @@
 
 {% block extra_js %}
 <script>
-function showErr(msg){ const e=document.getElementById("req-error"); e.textContent=msg; e.classList.remove("d-none"); }
-
+/* ---- Approve ---- */
 document.querySelectorAll(".btn-approve").forEach(btn => {
-  btn.addEventListener("click", async () => {
-    const id = btn.dataset.id;
-    const ci = btn.dataset.ci || '';
-    const co = btn.dataset.co || '';
-
-    // Build approval modal dynamically
-    let modal = document.getElementById("approveModal");
-    if (!modal) {
-      const div = document.createElement("div");
-      div.innerHTML = `
-      <div class="modal fade" id="approveModal" tabindex="-1">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
-          <div class="modal-content">
-            <div class="modal-header">
-              <h5 class="modal-title fw-bold"><i class="bi bi-check-circle-fill text-success me-2"></i>Approve Allocation Request</h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-              <div id="approve-error" class="alert alert-danger d-none small mb-3"></div>
-              <input type="hidden" id="approve-req-id">
-              <div class="row g-3 mb-3">
-                <div class="col-md-6">
-                  <label class="form-label small fw-semibold">Check-in Date *</label>
-                  <input type="date" id="approve-ci" class="form-control form-control-sm">
-                </div>
-                <div class="col-md-6">
-                  <label class="form-label small fw-semibold">Check-out Date</label>
-                  <input type="date" id="approve-co" class="form-control form-control-sm">
-                </div>
-              </div>
-              <div class="mb-3">
-                <label class="form-label small fw-semibold">Search Available Bed *</label>
-                <div class="d-flex gap-2">
-                  <button type="button" class="btn btn-outline-primary btn-sm" id="btn-search-beds-approve">
-                    <i class="bi bi-search me-1"></i>Find Available Beds
-                  </button>
-                  <span id="approve-bed-chosen" class="text-success small align-self-center d-none">
-                    <i class="bi bi-check-circle me-1"></i><span></span>
-                  </span>
-                </div>
-                <input type="hidden" id="approve-bed-id">
-                <div id="approve-beds-list" class="mt-2"></div>
-              </div>
-            </div>
-            <div class="modal-footer">
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-              <button type="button" class="btn btn-success btn-sm" id="btn-confirm-approve">
-                <i class="bi bi-check2 me-1"></i>Approve & Allocate
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>`;
-      document.body.appendChild(div);
-      modal = document.getElementById("approveModal");
-
-      document.getElementById("btn-search-beds-approve").addEventListener("click", async () => {
-        const ci = document.getElementById("approve-ci").value;
-        const co = document.getElementById("approve-co").value;
-        if (!ci) { alert("Please enter a check-in date first."); return; }
-        const list = document.getElementById("approve-beds-list");
-        list.innerHTML = `<div class="text-muted small"><span class="spinner-border spinner-border-sm me-1"></span>Searching...</div>`;
-        const qs = new URLSearchParams({ check_in: ci, per_page: 10 });
-        if (co) qs.set("check_out", co);
-        const r = await fetch("/api/beds/search?" + qs);
-        const data = await r.json();
-        if (!data.beds?.length) {
-          list.innerHTML = `<div class="alert alert-warning small py-2 mt-2">No available beds found for these dates.</div>`;
-          return;
-        }
-        list.innerHTML = `<div class="table-responsive mt-2"><table class="table table-sm table-hover align-middle mb-0">
-          <thead class="table-light"><tr><th class="small">Building</th><th class="small">Room</th><th class="small">Bed</th><th class="small">Type</th><th class="small">Rent</th><th></th></tr></thead>
-          <tbody>${data.beds.map(b => `<tr>
-            <td class="small">${b.building_name}</td>
-            <td class="small">${b.room_number}</td>
-            <td class="small fw-semibold">${b.bed_number}</td>
-            <td class="small text-capitalize">${b.room_type}</td>
-            <td class="small">${b.monthly_rent}/mo</td>
-            <td><button class="btn btn-xs btn-outline-success btn-select-bed" style="font-size:.72rem;padding:.15rem .5rem"
-                data-id="${b.bed_id}" data-label="Bed ${b.bed_number}, Room ${b.room_number}, ${b.building_name}">
-              Select
-            </button></td>
-          </tr>`).join("")}</tbody>
-        </table></div>`;
-        list.querySelectorAll(".btn-select-bed").forEach(b2 => {
-          b2.addEventListener("click", () => {
-            document.getElementById("approve-bed-id").value = b2.dataset.id;
-            document.getElementById("approve-bed-chosen").querySelector("span").textContent = b2.dataset.label;
-            document.getElementById("approve-bed-chosen").classList.remove("d-none");
-            list.innerHTML = "";
-          });
-        });
-      });
-
-      document.getElementById("btn-confirm-approve").addEventListener("click", async () => {
-        const reqId = document.getElementById("approve-req-id").value;
-        const bedId = document.getElementById("approve-bed-id").value;
-        const ci    = document.getElementById("approve-ci").value;
-        const co    = document.getElementById("approve-co").value;
-        const errBox = document.getElementById("approve-error");
-        errBox.classList.add("d-none");
-        if (!bedId) { errBox.textContent = "Please search and select a bed."; errBox.classList.remove("d-none"); return; }
-        if (!ci)    { errBox.textContent = "Check-in date is required."; errBox.classList.remove("d-none"); return; }
-        const btn = document.getElementById("btn-confirm-approve");
-        btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Approving...';
-        const r = await fetch(`/api/allocation-requests/${reqId}/approve`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ bed_id: parseInt(bedId), check_in_date: ci, check_out_date: co || null }),
-        });
-        const data = await r.json();
-        if (r.ok) {
-          bootstrap.Modal.getInstance(document.getElementById("approveModal")).hide();
-          window.location.reload();
-        } else {
-          errBox.textContent = data.error || "Approval failed.";
-          errBox.classList.remove("d-none");
-          btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2 me-1"></i>Approve & Allocate';
-        }
-      });
-    }
-
-    document.getElementById("approve-req-id").value = id;
-    document.getElementById("approve-ci").value = ci;
-    document.getElementById("approve-co").value = co;
-    document.getElementById("approve-bed-id").value = "";
-    document.getElementById("approve-bed-chosen").classList.add("d-none");
-    document.getElementById("approve-beds-list").innerHTML = "";
-    document.getElementById("approve-error").classList.add("d-none");
-    new bootstrap.Modal(modal).show();
+  btn.addEventListener("click", () => {
+    const id    = btn.dataset.id;
+    const ci    = btn.dataset.ci || '';
+    const co    = btn.dataset.co || '';
+    const empId = btn.dataset.empId || '';
+    openApproveModal(id, ci, co, empId);
   });
 });
 
+function openApproveModal(id, ci, co, empId) {
+  let modal = document.getElementById("approveModal");
+  if (!modal) {
+    const div = document.createElement("div");
+    div.innerHTML = `
+    <div class="modal fade" id="approveModal" tabindex="-1">
+      <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title fw-bold">
+              <i class="bi bi-check-circle-fill text-success me-2"></i>Approve Allocation Request
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <div id="app-err" class="alert alert-danger d-none small mb-3"></div>
+            <div id="app-ok"  class="alert alert-success d-none small mb-3"></div>
+            <input type="hidden" id="app-req-id">
+            <input type="hidden" id="app-emp-id">
+
+            <div class="row g-3 mb-3">
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold required-star">Check-in Date</label>
+                <input type="date" id="app-ci" class="form-control form-control-sm">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Check-out Date</label>
+                <input type="date" id="app-co" class="form-control form-control-sm">
+              </div>
+            </div>
+
+            <div class="mb-2">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <label class="form-label small fw-semibold mb-0 required-star">Select Available Bed</label>
+                <button type="button" class="btn btn-outline-primary btn-sm" id="app-find-btn">
+                  <i class="bi bi-search me-1"></i>Find Available Beds
+                </button>
+              </div>
+              <div id="app-ai" class="mb-2"></div>
+              <input type="hidden" id="app-bed-id">
+              <div id="app-bed-chosen" class="d-none mb-2">
+                <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fs-6">
+                  <i class="bi bi-check-circle me-1"></i><span id="app-bed-lbl"></span>
+                </span>
+                <button type="button" class="btn btn-link btn-sm text-muted" onclick="clearAppBed()">Change</button>
+              </div>
+              <div id="app-beds"></div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-success btn-sm fw-semibold" id="app-confirm-btn">
+              <i class="bi bi-check2 me-1"></i>Approve &amp; Allocate
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+    document.body.appendChild(div);
+    modal = document.getElementById("approveModal");
+
+    document.getElementById("app-find-btn").addEventListener("click", async () => {
+      const ci2 = document.getElementById("app-ci").value;
+      const co2 = document.getElementById("app-co").value;
+      const eid = document.getElementById("app-emp-id").value;
+      if (!ci2) { DWToast.warning("Enter check-in date first."); return; }
+      const bedsDiv = document.getElementById("app-beds");
+      bedsDiv.innerHTML = `<div class="text-muted small"><span class="spinner-border spinner-border-sm me-1"></span>Finding beds…</div>`;
+      const qs = new URLSearchParams({ check_in: ci2, per_page: 15 });
+      if (co2) qs.set("check_out", co2);
+      const r = await fetch("/api/beds/search?" + qs);
+      const data = await r.json();
+      if (!data.beds?.length) {
+        bedsDiv.innerHTML = `<div class="alert alert-warning small py-2"><i class="bi bi-exclamation-triangle me-1"></i>No beds available for these dates.</div>`;
+        return;
+      }
+      bedsDiv.innerHTML = `
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr><th class="small">Building</th><th class="small">Floor</th><th class="small">Room</th><th class="small">Bed</th><th class="small">Type</th><th class="small">Gender</th><th class="small">Rent</th><th></th></tr>
+            </thead>
+            <tbody>
+              ${data.beds.map(b => `<tr>
+                <td class="small">${b.building_name}</td>
+                <td class="small text-muted">${b.floor_name||"Floor "+b.floor_number}</td>
+                <td class="small">${b.room_number}</td>
+                <td class="small fw-semibold">${b.bed_number}</td>
+                <td class="small text-capitalize">${b.room_type}</td>
+                <td class="small text-capitalize">${b.gender_eligibility}</td>
+                <td class="small">${b.monthly_rent}/mo</td>
+                <td><button class="btn btn-sm btn-outline-success fw-semibold" style="font-size:.72rem;padding:.15rem .5rem"
+                            onclick="pickAppBed(${b.bed_id},'Bed ${b.bed_number} · Room ${b.room_number} · ${b.building_name}')">
+                  Select
+                </button></td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>`;
+      // AI recommendation
+      if (eid) {
+        window._approveSelectBed = pickAppBed;
+        DWAISuggest.recommendBed(parseInt(eid), ci2, co2, "app-ai");
+      }
+    });
+
+    document.getElementById("app-confirm-btn").addEventListener("click", async () => {
+      const reqId = document.getElementById("app-req-id").value;
+      const bedId = document.getElementById("app-bed-id").value;
+      const ci2   = document.getElementById("app-ci").value;
+      const co2   = document.getElementById("app-co").value;
+      const errBox = document.getElementById("app-err");
+      const sucBox = document.getElementById("app-ok");
+      errBox.classList.add("d-none"); sucBox.classList.add("d-none");
+
+      if (!bedId) {
+        errBox.innerHTML = `<i class="bi bi-exclamation-triangle me-1"></i>Please find and select a bed first.`;
+        errBox.classList.remove("d-none"); return;
+      }
+      if (!ci2) {
+        errBox.innerHTML = `<i class="bi bi-exclamation-triangle me-1"></i>Check-in date is required.`;
+        errBox.classList.remove("d-none"); return;
+      }
+
+      const btn = document.getElementById("app-confirm-btn");
+      btn.disabled = true; btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Approving…`;
+
+      try {
+        const r = await fetch(`/api/allocation-requests/${reqId}/approve`, {
+          method: "POST",
+          body: JSON.stringify({ bed_id: parseInt(bedId), check_in_date: ci2, check_out_date: co2||null }),
+        });
+        const data = await r.json();
+        if (r.ok) {
+          sucBox.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i>Request approved! Allocation <strong>#${data.allocation?.id}</strong> created.`;
+          sucBox.classList.remove("d-none");
+          DWSounds.success();
+          DWToast.success("Request approved successfully!");
+          setTimeout(() => { bootstrap.Modal.getInstance(document.getElementById("approveModal"))?.hide(); window.location.reload(); }, 1500);
+        } else {
+          errBox.innerHTML = `<i class="bi bi-exclamation-octagon me-1"></i>${data.error||"Approval failed. Please try again."}`;
+          errBox.classList.remove("d-none");
+          DWSounds.error();
+          btn.disabled = false; btn.innerHTML = `<i class="bi bi-check2 me-1"></i>Approve &amp; Allocate`;
+        }
+      } catch {
+        errBox.innerHTML = `<i class="bi bi-wifi-off me-1"></i>Network error. Please try again.`;
+        errBox.classList.remove("d-none");
+        DWSounds.error();
+        btn.disabled = false; btn.innerHTML = `<i class="bi bi-check2 me-1"></i>Approve &amp; Allocate`;
+      }
+    });
+  }
+
+  document.getElementById("app-req-id").value = id;
+  document.getElementById("app-emp-id").value = empId;
+  document.getElementById("app-ci").value = ci;
+  document.getElementById("app-co").value = co;
+  clearAppBed();
+  document.getElementById("app-beds").innerHTML = "";
+  document.getElementById("app-ai").innerHTML = "";
+  document.getElementById("app-err").classList.add("d-none");
+  document.getElementById("app-ok").classList.add("d-none");
+  new bootstrap.Modal(modal).show();
+}
+
+function pickAppBed(bedId, label) {
+  document.getElementById("app-bed-id").value = bedId;
+  document.getElementById("app-bed-lbl").textContent = label;
+  document.getElementById("app-bed-chosen").classList.remove("d-none");
+  document.getElementById("app-beds").innerHTML = "";
+  document.getElementById("app-ai").innerHTML = "";
+  DWToast.info("Selected: " + label);
+}
+
+function clearAppBed() {
+  document.getElementById("app-bed-id").value = "";
+  document.getElementById("app-bed-chosen").classList.add("d-none");
+  document.getElementById("app-beds").innerHTML = "";
+}
+
+/* ---- Reject ---- */
 document.querySelectorAll(".btn-reject").forEach(btn => {
   btn.addEventListener("click", async () => {
-    const id = btn.dataset.id;
-    const reason = prompt("Rejection reason (min 5 chars):");
-    if (!reason) return;
-    const r = await fetch(`/api/allocation-requests/${id}/reject`, {
-      method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({reason}),
+    const reason = prompt("Rejection reason (at least 5 characters):");
+    if (reason === null) return;
+    if (reason.trim().length < 5) { DWToast.warning("Please enter at least 5 characters."); return; }
+    const r = await fetch(`/api/allocation-requests/${btn.dataset.id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
     });
     const data = await r.json();
-    if (r.ok) window.location.reload();
-    else showErr(data.error||"Rejection failed.");
+    if (r.ok) { DWToast.success("Request rejected."); setTimeout(() => window.location.reload(), 1000); }
+    else { document.getElementById("req-error").textContent = data.error||"Rejection failed."; document.getElementById("req-error").classList.remove("d-none"); DWSounds.error(); }
   });
 });
 </script>

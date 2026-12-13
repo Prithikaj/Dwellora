@@ -453,3 +453,18 @@ def api_nationalities():
 @manager_required
 def api_worksites():
     return _ok({"worksites": svc.distinct_worksites()})
+
+
+@employees_bp.get("/api/employees/unallocated")
+@manager_required
+def api_unallocated_employees():
+    """
+    GET /api/employees/unallocated?search=&per_page=10
+
+    Returns employees who do NOT have an active allocation today.
+    Used by allocation modals to show only allocatable employees.
+    """
+    search   = request.args.get("search", "").strip() or None
+    per_page = min(20, request.args.get("per_page", 10, type=int))
+    employees = svc.search_unallocated_employees(search=search, per_page=per_page)
+    return _ok({"employees": employees})

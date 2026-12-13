@@ -156,6 +156,10 @@ def search_beds():
 @resident_required
 def search_beds_page():
     from app.services.inventory_service import list_buildings
+    from flask_login import current_user
+    # Residents get their own request-based view; managers get the allocate view
+    if current_user.role == "resident":
+        return render_template("resident/find_bed.html")
     buildings, _ = list_buildings(page=1, per_page=100, is_active=True)
     return render_template("shared/bed_search.html", buildings=buildings)
 

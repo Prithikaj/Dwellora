@@ -482,3 +482,60 @@ def distinct_worksites() -> List[str]:
         Employee.worksite.isnot(None)
     ).distinct().order_by(Employee.worksite).all()
     return [r[0] for r in rows]
+
+
+# --------------------------------------------------------------------------- #
+# Unallocated employee search (for allocation modal)                          #
+# --------------------------------------------------------------------------- #
+
+def search_unallocated_employees(
+    search: Optional[str] = None,
+    per_page: int = 10,
+) -> List[Dict[str, Any]]:
+    """
+    Return employees who do NOT have an active allocation today.
+    Used by the allocation modal to show only allocatable employees.
+    """
+    today = date.today()
+
+    # Subquery: employee IDs with an active allocation
+    active_alloc_emp_ids = db.session.query(Allocation.employee_id).filter(
+        Allocation.status.in_(["confirmed", "checked_in"]),
+        Allocation.check_in_date <= today,
+        or_(
+            Allocation.check_out_date.is_(None),
+            Allocation.check_out_date >= today,
+        ),
+    ).subquery()
+
+    q = (
+        Employee.query
+        .join(User, User.id == Employee.user_id)
+        .filter(
+            User.is_active == True,                              # noqa: E712
+            ~Employee.id.in_(db.session.query(active_alloc_emp_ids.c.employee_id)),
+        )
+    )
+
+    if search:
+        term = f"%{search}%"
+        q = q.filter(
+            or_(
+                Employee.full_name.ilike(term),
+                Employee.employee_code.ilike(term),
+                Employee.department.ilike(term),
+                User.email.ilike(term),
+            )
+        )
+
+    employees = q.order_by(Employee.full_name).limit(per_page).all()
+    return [
+        {
+            "id":            e.id,
+            "employee_code": e.employee_code,
+            "full_name":     e.full_name,
+            "department":    e.department,
+            "email":         e.user.email if e.user else None,
+        }
+        for e in employees
+    ]
