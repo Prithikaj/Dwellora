@@ -150,9 +150,16 @@
 <script>
 const ALLOC_ID = {{ alloc.id }};
 
+// Use global fetch (interceptor adds Content-Type + CSRF automatically)
 async function apiPost(url, body={}) {
-  const r = await fetch(url, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-  return { ok: r.ok, data: await r.json() };
+  const r = await fetch(url, {
+    method: "POST",
+    body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json" }
+  });
+  let data;
+  try { data = await r.json(); } catch { data = {}; }
+  return { ok: r.ok, data };
 }
 
 function showErr(msg) {

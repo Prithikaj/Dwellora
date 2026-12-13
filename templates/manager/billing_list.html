@@ -91,38 +91,69 @@
 <div class="modal fade" id="generateModal" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
-      <div class="modal-header border-0">
+      <div class="modal-header">
         <h5 class="modal-title fw-bold"><i class="bi bi-lightning-fill text-primary me-2"></i>Generate Charges &amp; Statement</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
-      <div class="modal-body pt-0">
-        <div id="gen-err" class="d-none alert alert-danger small mb-2"></div>
-        <div id="gen-ok"  class="d-none alert alert-success small mb-2"></div>
-        <div class="row g-2">
+      <div class="modal-body">
+        <div id="gen-err" class="alert alert-danger d-none small mb-3"></div>
+        <div id="gen-ok"  class="alert alert-success d-none small mb-3"></div>
+        <div class="row g-3">
           <div class="col-6">
-            <label class="form-label small fw-semibold">Year *</label>
-            <input id="gen-year" type="number" class="form-control form-control-sm" value="{{ '' }}" min="2020">
+            <label class="form-label small fw-semibold required-star">Year</label>
+            <input id="gen-year" type="number" class="form-control form-control-sm"
+                   placeholder="e.g. 2026" min="2020" max="2030">
           </div>
           <div class="col-6">
-            <label class="form-label small fw-semibold">Month *</label>
+            <label class="form-label small fw-semibold required-star">Month</label>
             <select id="gen-month" class="form-select form-select-sm">
-              {% for m in range(1,13) %}
-              <option value="{{ m }}">{{ '%02d'|format(m) }}</option>
-              {% endfor %}
+              <option value="1">January</option><option value="2">February</option>
+              <option value="3">March</option><option value="4">April</option>
+              <option value="5">May</option><option value="6">June</option>
+              <option value="7">July</option><option value="8">August</option>
+              <option value="9">September</option><option value="10">October</option>
+              <option value="11">November</option><option value="12">December</option>
             </select>
           </div>
           <div class="col-12">
-            <label class="form-label small fw-semibold">Employee ID
-              <span class="text-muted fw-normal">(leave blank for bulk)</span>
+            <label class="form-label small fw-semibold">Employee
+              <span class="text-muted fw-normal">(leave blank for bulk all employees)</span>
             </label>
-            <input id="gen-emp" type="number" class="form-control form-control-sm" placeholder="All active employees">
+            <div class="input-group input-group-sm">
+              <input id="gen-emp-search" type="text" class="form-control form-control-sm"
+                     placeholder="Search employee name or code...">
+              <button class="btn btn-outline-secondary btn-sm" type="button" id="btn-clear-emp">
+                <i class="bi bi-x"></i>
+              </button>
+            </div>
+            <div id="gen-emp-dd" class="border rounded shadow-sm bg-white d-none mt-1"
+                 style="max-height:160px;overflow-y:auto;position:relative;z-index:9999"></div>
+            <input type="hidden" id="gen-emp-id">
+            <div id="gen-emp-chosen" class="text-success small mt-1 d-none fw-semibold">
+              <i class="bi bi-check-circle me-1"></i><span></span>
+            </div>
+          </div>
+        </div>
+        <hr class="my-3">
+        <div class="d-flex flex-column gap-2">
+          <div class="p-2 rounded border bg-light small">
+            <strong>Generate Charges:</strong> Creates a monthly charge record for the billing period.
+            Use bulk (no employee) to generate for all active residents at once.
+          </div>
+          <div class="p-2 rounded border bg-light small">
+            <strong>Generate Statement:</strong> Aggregates charges into a formal statement.
+            Requires a specific employee. Must have charges first.
           </div>
         </div>
       </div>
-      <div class="modal-footer border-0 pt-0">
+      <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-gen-charges">Generate Charges</button>
-        <button type="button" class="btn btn-success btn-sm" id="btn-gen-stmt">Generate Statement</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-gen-charges">
+          <i class="bi bi-lightning me-1"></i>Generate Charges
+        </button>
+        <button type="button" class="btn btn-success btn-sm" id="btn-gen-stmt">
+          <i class="bi bi-file-text me-1"></i>Generate Statement
+        </button>
       </div>
     </div>
   </div>
@@ -133,58 +164,137 @@
 <script>
 function showGenResult(ok, msg) {
   const el = document.getElementById(ok ? "gen-ok" : "gen-err");
-  el.textContent = msg; el.classList.remove("d-none");
+  el.innerHTML = msg;
+  el.classList.remove("d-none");
+  if (ok) document.getElementById("gen-err").classList.add("d-none");
+  else     document.getElementById("gen-ok").classList.add("d-none");
 }
-function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// Auto-fill year/month to current
+document.addEventListener("DOMContentLoaded", () => {
+  const now = new Date();
+  document.getElementById("gen-year").value  = now.getFullYear();
+  document.getElementById("gen-month").value = now.getMonth() + 1;
+});
+
+// Employee live search in billing modal
+let _genEmpTimer;
+document.getElementById("gen-emp-search").addEventListener("input", e => {
+  clearTimeout(_genEmpTimer);
+  const q = e.target.value.trim();
+  document.getElementById("gen-emp-id").value = "";
+  document.getElementById("gen-emp-chosen").classList.add("d-none");
+  const dd = document.getElementById("gen-emp-dd");
+  if (q.length < 2) { dd.classList.add("d-none"); return; }
+  _genEmpTimer = setTimeout(async () => {
+    const r = await fetch(`/api/employees?search=${encodeURIComponent(q)}&per_page=8`);
+    const data = await r.json();
+    if (!data.employees?.length) {
+      dd.innerHTML = `<div class="p-2 small text-muted">No employees found</div>`;
+    } else {
+      dd.innerHTML = data.employees.map(emp =>
+        `<div class="p-2 border-bottom hover-bg" style="cursor:pointer"
+              onmousedown="selectGenEmp(${emp.id},'${emp.full_name.replace(/'/g,"\\'")} (${emp.employee_code})')">
+           <strong class="small">${emp.full_name}</strong>
+           <span class="text-muted small ms-1">${emp.employee_code}</span>
+           ${emp.department ? `<span class="badge bg-secondary-subtle text-secondary ms-1" style="font-size:.65rem">${emp.department}</span>` : ""}
+         </div>`
+      ).join("");
+    }
+    dd.classList.remove("d-none");
+  }, 280);
+});
+
+document.getElementById("gen-emp-search").addEventListener("blur", () => {
+  setTimeout(() => document.getElementById("gen-emp-dd").classList.add("d-none"), 200);
+});
+
+document.getElementById("btn-clear-emp").addEventListener("click", () => {
+  document.getElementById("gen-emp-search").value = "";
+  document.getElementById("gen-emp-id").value = "";
+  document.getElementById("gen-emp-chosen").classList.add("d-none");
+  document.getElementById("gen-emp-dd").classList.add("d-none");
+});
+
+function selectGenEmp(id, name) {
+  document.getElementById("gen-emp-id").value = id;
+  document.getElementById("gen-emp-search").value = name;
+  document.getElementById("gen-emp-chosen").querySelector("span").textContent = name;
+  document.getElementById("gen-emp-chosen").classList.remove("d-none");
+  document.getElementById("gen-emp-dd").classList.add("d-none");
+}
 
 document.getElementById("btn-gen-charges").addEventListener("click", async () => {
   const year  = parseInt(document.getElementById("gen-year").value);
   const month = parseInt(document.getElementById("gen-month").value);
-  const emp   = document.getElementById("gen-emp").value;
+  const empId = document.getElementById("gen-emp-id").value;
   document.getElementById("gen-err").classList.add("d-none");
   document.getElementById("gen-ok").classList.add("d-none");
-  if (!year) { showGenResult(false, "Year is required (e.g. 2026)."); return; }
+  if (!year || year < 2020) { showGenResult(false, "Please enter a valid year (e.g. 2026)."); return; }
+
   const btn = document.getElementById("btn-gen-charges");
-  btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Generating...';
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Generating...';
   try {
-    if (emp) {
-      const r = await fetch("/api/billing/charges/generate", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ employee_id: parseInt(emp), year, month }),
+    let r, data;
+    if (empId) {
+      r = await fetch("/api/billing/charges/generate", {
+        method: "POST",
+        body: JSON.stringify({ employee_id: parseInt(empId), year, month }),
       });
-      const data = await r.json();
-      showGenResult(r.ok, r.ok ? `Charge generated: ID ${data.id} — Total: ${data.total_amount}` : (data.error || "Failed."));
     } else {
-      const r = await fetch("/api/billing/charges/bulk", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+      r = await fetch("/api/billing/charges/bulk", {
+        method: "POST",
         body: JSON.stringify({ year, month }),
       });
-      const data = await r.json();
-      showGenResult(r.ok, r.ok ? `Generated ${data.generated} charge(s), skipped ${data.skipped}.` : (data.error || "Failed."));
     }
-  } catch { showGenResult(false, "Network error. Please try again."); }
-  finally { btn.disabled = false; btn.innerHTML = 'Generate Charges'; }
+    data = await r.json();
+    if (r.ok) {
+      const msg = empId
+        ? `<i class="bi bi-check-circle me-1"></i>Charge generated — ID <strong>${data.id}</strong>, Total: <strong>${data.total_amount}</strong>`
+        : `<i class="bi bi-check-circle me-1"></i>Generated <strong>${data.generated}</strong> charges, skipped <strong>${data.skipped}</strong>.`;
+      showGenResult(true, msg);
+    } else {
+      showGenResult(false, `<i class="bi bi-exclamation-triangle me-1"></i>${data.error || "Failed to generate charges."}`);
+    }
+  } catch (err) {
+    showGenResult(false, '<i class="bi bi-wifi-off me-1"></i>Network error. Please try again.');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-lightning me-1"></i>Generate Charges';
+  }
 });
 
 document.getElementById("btn-gen-stmt").addEventListener("click", async () => {
   const year  = parseInt(document.getElementById("gen-year").value);
   const month = parseInt(document.getElementById("gen-month").value);
-  const emp   = document.getElementById("gen-emp").value;
+  const empId = document.getElementById("gen-emp-id").value;
   document.getElementById("gen-err").classList.add("d-none");
   document.getElementById("gen-ok").classList.add("d-none");
-  if (!year || !emp) { showGenResult(false, "Year and Employee ID are both required to generate a statement."); return; }
+  if (!year || year < 2020) { showGenResult(false, "Please enter a valid year."); return; }
+  if (!empId) { showGenResult(false, '<i class="bi bi-exclamation-triangle me-1"></i>Please search and select an employee to generate a statement.'); return; }
+
   const btn = document.getElementById("btn-gen-stmt");
-  btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Generating...';
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Generating...';
   try {
     const r = await fetch("/api/billing/statements/generate", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ employee_id: parseInt(emp), year, month }),
+      method: "POST",
+      body: JSON.stringify({ employee_id: parseInt(empId), year, month }),
     });
     const data = await r.json();
-    showGenResult(r.ok, r.ok ? `Statement #${data.id} created (${data.status}). Net payable: ${data.net_payable}` : (data.error || "Failed."));
-    if (r.ok) setTimeout(() => window.location.href = `/billing/${data.id}`, 1500);
-  } catch { showGenResult(false, "Network error. Please try again."); }
-  finally { btn.disabled = false; btn.innerHTML = 'Generate Statement'; }
+    if (r.ok) {
+      showGenResult(true, `<i class="bi bi-check-circle me-1"></i>Statement <strong>#${data.id}</strong> created (${data.status}). Net payable: <strong>${data.net_payable}</strong>`);
+      setTimeout(() => window.location.href = `/billing/${data.id}`, 1800);
+    } else {
+      showGenResult(false, `<i class="bi bi-exclamation-triangle me-1"></i>${data.error || "Failed to generate statement."}`);
+    }
+  } catch {
+    showGenResult(false, '<i class="bi bi-wifi-off me-1"></i>Network error. Please try again.');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-file-text me-1"></i>Generate Statement';
+  }
 });
 </script>
 {% endblock %}

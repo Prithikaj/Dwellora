@@ -177,27 +177,36 @@ def _register_blueprints(app: Flask) -> None:
 
 def _exempt_api_from_csrf(app: Flask) -> None:
     """
-    Exempt all /api/* routes from Flask-WTF CSRF protection.
+    Exempt all /api/* endpoints from CSRF.
 
-    JSON API endpoints are authenticated via Flask-Login session cookies,
-    not HTML form tokens. CSRF still protects all HTML form submissions.
+    Uses Flask-WTF's csrf.exempt() on every view function whose
+    URL starts with /api/. This is the officially supported approach.
+    HTML form endpoints retain full CSRF protection.
     """
     from app.extensions import csrf
 
-    # Collect every view function whose URL starts with /api/
+    # We need an app context to iterate url_map
     with app.app_context():
+        to_exempt = []
         for rule in app.url_map.iter_rules():
             if rule.rule.startswith("/api/"):
-                view_func = app.view_functions.get(rule.endpoint)
-                if view_func:
-                    csrf.exempt(view_func)
+                vf = app.view_functions.get(rule.endpoint)
+                if vf and vf not in to_exempt:
+                    to_exempt.append(vf)
+        for vf in to_exempt:
+            try:
+                csrf.exempt(vf)
+            except Exception:
+                pass
 
-    # Register a context processor to inject the CSRF token into every
-    # template so JavaScript can include it on fetch() POST calls.
+    # Inject CSRF token into every template (used by <meta> tag)
     @app.context_processor
-    def inject_csrf_token():
-        from flask_wtf.csrf import generate_csrf
-        return {"csrf_token_value": generate_csrf()}
+    def _inject_csrf():
+        try:
+            from flask_wtf.csrf import generate_csrf
+            return {"csrf_token_value": generate_csrf()}
+        except Exception:
+            return {"csrf_token_value": ""}
 
 
 def _register_error_handlers(app: Flask) -> None:

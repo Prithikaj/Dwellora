@@ -23,6 +23,9 @@
   <!-- dwellora global styles -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dwellora.css') }}" />
 
+  <!-- CSRF token for JS fetch() calls -->
+  <meta name="csrf-token" content="{{ csrf_token_value | default('') }}">
+
   {% block extra_css %}{% endblock %}
 </head>
 <body class="d-flex flex-column min-vh-100">
@@ -174,6 +177,28 @@
 
   <!-- dwellora global JS -->
   <script src="{{ url_for('static', filename='js/dwellora.js') }}"></script>
+
+  <!-- Global fetch() interceptor — adds X-CSRFToken to every POST/PATCH/DELETE -->
+  <script>
+  (function() {
+    const _csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const _origFetch = window.fetch;
+    window.fetch = function(url, options) {
+      options = options || {};
+      const method = (options.method || 'GET').toUpperCase();
+      if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) {
+        options.headers = options.headers || {};
+        // Add CSRF token (Flask-WTF reads X-CSRFToken header)
+        options.headers['X-CSRFToken'] = _csrfToken;
+        // Ensure Content-Type for JSON bodies
+        if (options.body && typeof options.body === 'string' && !options.headers['Content-Type']) {
+          options.headers['Content-Type'] = 'application/json';
+        }
+      }
+      return _origFetch(url, options);
+    };
+  })();
+  </script>
 
   {% block extra_js %}{% endblock %}
 </body>
