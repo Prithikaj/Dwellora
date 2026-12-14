@@ -13,16 +13,16 @@ An employee record does NOT require an active allocation to exist.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import and_, func, or_
+from sqlalchemy import func, or_
 
 from app.extensions import db
 from app.models.employee import Employee
 from app.models.user import User
 from app.models.allocation import Allocation
-from app.models.building import Bed, Room, Floor, Building
+from app.models.building import Floor
 
 
 # --------------------------------------------------------------------------- #

@@ -7,7 +7,7 @@ Route handlers call these functions — they never touch models directly.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional
 
 from flask import current_app

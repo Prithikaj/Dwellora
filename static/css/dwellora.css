@@ -149,100 +149,7 @@ img { max-width: 100%; height: auto; }
 }
 .dw-btn-info:hover { filter: brightness(1.1); color: #fff; }
 
-/* ---- Hero Section ------------------------------------------ */
-.dw-hero {
-  background: linear-gradient(160deg, var(--dw-gray-900) 0%, #1e3a5f 50%, #0c4a6e 100%);
-  color: #fff;
-  position: relative;
-  overflow: hidden;
-}
-
-.dw-hero::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse at 20% 50%, rgba(6,182,212,.12) 0%, transparent 60%),
-    radial-gradient(ellipse at 80% 20%, rgba(37,99,235,.15) 0%, transparent 60%);
-  pointer-events: none;
-}
-
-.min-vh-75 { min-height: 75vh; }
-
-.dw-badge-pill {
-  background: rgba(6,182,212,.2);
-  color: var(--dw-accent);
-  border: 1px solid rgba(6,182,212,.4);
-  font-size: .8rem;
-  padding: .35em .75em;
-  border-radius: 999px;
-  font-weight: 600;
-  letter-spacing: .3px;
-}
-
-.dw-hero-title {
-  font-size: clamp(2rem, 5vw, 3.25rem);
-  font-weight: 800;
-  line-height: 1.15;
-  color: #fff;
-}
-
-.dw-text-gradient {
-  background: linear-gradient(90deg, var(--dw-accent), #818cf8);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.dw-hero-subtitle {
-  font-size: 1.1rem;
-  color: rgba(255,255,255,.75);
-  max-width: 520px;
-}
-
-/* ---- Feature Cards ----------------------------------------- */
-.dw-feature-card {
-  background: rgba(255,255,255,.07);
-  border: 1px solid rgba(255,255,255,.12);
-  border-radius: var(--dw-radius);
-  padding: 1.25rem;
-  transition: transform var(--dw-transition), border-color var(--dw-transition);
-  backdrop-filter: blur(4px);
-}
-.dw-feature-card:hover {
-  transform: translateY(-3px);
-  border-color: rgba(6,182,212,.4);
-}
-
-.dw-feature-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--dw-radius-sm);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.3rem;
-  margin-bottom: .75rem;
-}
-
-.dw-feature-title {
-  color: #fff;
-  font-weight: 600;
-  margin-bottom: .4rem;
-  font-size: .95rem;
-}
-
-.dw-feature-text {
-  color: rgba(255,255,255,.65);
-  font-size: .85rem;
-  margin: 0;
-}
-
 /* ---- Portals Section --------------------------------------- */
-.dw-portals-section {
-  background: #fff;
-}
-
 .dw-section-title {
   font-size: 1.75rem;
   font-weight: 700;
@@ -329,12 +236,6 @@ img { max-width: 100%; height: auto; }
   border: none;
   border-top: 1px solid var(--dw-gray-200);
   margin: 1.5rem 0;
-}
-
-/* ---- Responsive tweaks ------------------------------------- */
-@media (max-width: 575.98px) {
-  .dw-hero-title { font-size: 2rem; }
-  .dw-feature-card { padding: 1rem; }
 }
 
 /* ============================================================

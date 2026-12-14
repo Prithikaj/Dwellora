@@ -31,7 +31,7 @@ OUTPUTS per building per month:
 from __future__ import annotations
 
 import calendar
-from datetime import date, timedelta
+from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy import func, or_
@@ -40,9 +40,7 @@ from app.extensions import db
 from app.models.building import Building, Floor, Room, Bed
 from app.models.allocation import Allocation
 from app.models.employee import Employee
-from app.models.user import User
 from app.models.hiring import HiringPlan
-from app.models.maintenance import MaintenanceRequest
 
 
 # --------------------------------------------------------------------------- #

@@ -13,19 +13,15 @@ Duplicate prevention: each call to an event helper checks whether an
 identical (user_id, notif_type, title) notification was already created
 in the last 24 hours before inserting a new one.
 
-SMS: provider interface with mock mode.  Set SMS_PROVIDER=mock in .env
-to log SMS instead of sending (default).  Real providers can be dropped in
-by implementing _sms_send().
+Email: Gmail SMTP batch delivery via send_email_batch() / send_email().
+SMS:   mock-logging interface via send_sms() (no external SMS provider).
 """
 
 from __future__ import annotations
 
-import hashlib
 import os
 from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, List, Optional, Tuple
-
-from sqlalchemy import or_
 
 from app.extensions import db
 from app.models.notification import Notification, NOTIFICATION_TYPES
@@ -38,11 +34,6 @@ from app.models.user import User
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _dedup_key(user_id: int, title: str, notif_type: str) -> str:
-    raw = f"{user_id}:{title}:{notif_type}"
-    return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
 def _already_notified(user_id: int, title: str, notif_type: str,
@@ -385,118 +376,6 @@ def on_system_event(title: str, message: str,
         User.role.in_(roles), User.is_active == True  # noqa
     ).all()]
     notify_many(user_ids, title, message, notif_type="system")
-
-
-def broadcast_announcement(
-    title: str,
-    message: str,
-    audience: str = "all_residents",
-    building_id: Optional[int] = None,
-    department: Optional[str] = None,
-    notif_type: str = "general",
-    sender_name: Optional[str] = None,
-) -> Dict[str, Any]:
-    """
-    Broadcast a general announcement notification from Admin/Manager to all
-    targeted employees / residents (or all active users).
-    """
-    from datetime import date
-    from app.models.employee import Employee
-    from app.models.allocation import Allocation
-    from app.models.building import Bed, Room, Floor
-
-    clean_title = (title or "").strip()
-    clean_msg   = (message or "").strip()
-    if len(clean_title) < 3:
-        raise ValueError("title must be at least 3 characters.")
-    if len(clean_title) > 200:
-        raise ValueError("title must be at most 200 characters.")
-    if len(clean_msg) < 5:
-        raise ValueError("message must be at least 5 characters.")
-
-    valid_audiences = ("all_residents", "all_users", "building", "department")
-    if audience not in valid_audiences:
-        raise ValueError(f"audience must be one of {valid_audiences}.")
-
-    if notif_type not in ("general", "system", "maintenance"):
-        notif_type = "general"
-
-    if audience == "all_users":
-        users = User.query.filter(User.is_active == True).all()  # noqa: E712
-    elif audience == "building":
-        if not building_id:
-            raise ValueError("building_id is required when audience is 'building'.")
-        today = date.today()
-        users = (
-            User.query
-            .join(Employee, Employee.user_id == User.id)
-            .join(Allocation, Allocation.employee_id == Employee.id)
-            .join(Bed, Bed.id == Allocation.bed_id)
-            .join(Room, Room.id == Bed.room_id)
-            .join(Floor, Floor.id == Room.floor_id)
-            .filter(
-                User.is_active == True,  # noqa: E712
-                Floor.building_id == int(building_id),
-                Allocation.status.in_(["confirmed", "checked_in"]),
-                or_(
-                    Allocation.check_out_date.is_(None),
-                    Allocation.check_out_date >= today,
-                ),
-            )
-            .distinct()
-            .all()
-        )
-    elif audience == "department":
-        dept = (department or "").strip()
-        if not dept:
-            raise ValueError("department is required when audience is 'department'.")
-        users = (
-            User.query
-            .join(Employee, Employee.user_id == User.id)
-            .filter(
-                User.is_active == True,  # noqa: E712
-                Employee.department.ilike(dept),
-            )
-            .distinct()
-            .all()
-        )
-    else:
-        # all_residents: every active resident account or user with an Employee record
-        users = (
-            User.query
-            .outerjoin(Employee, Employee.user_id == User.id)
-            .filter(
-                User.is_active == True,  # noqa: E712
-                or_(User.role == "resident", Employee.id.isnot(None)),
-            )
-            .distinct()
-            .all()
-        )
-
-    body_text = f"{clean_msg}\n\n— {sender_name}" if sender_name else clean_msg
-    sent = 0
-    for u in users:
-        link = "/resident/notifications" if u.role == "resident" else "/manager/notifications"
-        n = notify(
-            user_id=u.id,
-            title=clean_title,
-            message=body_text,
-            notif_type=notif_type,
-            link_url=link,
-            dedup_hours=0,
-            commit=False,
-        )
-        if n:
-            sent += 1
-    if sent:
-        db.session.commit()
-
-    return {
-        "sent": sent,
-        "audience": audience,
-        "title": clean_title,
-        "notif_type": notif_type,
-    }
 
 
 # --------------------------------------------------------------------------- #

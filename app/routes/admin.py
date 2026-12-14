@@ -12,7 +12,6 @@ from app.extensions import db
 from app.models.user import User
 from app.models.employee import Employee
 from app.models.building import Building
-from app.models.allocation import Allocation
 from app.models.audit import AuditLog
 from app.services.auth_service import create_user, activate_user, deactivate_user
 from utils.auth import admin_required, log_audit

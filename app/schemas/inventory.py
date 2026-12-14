@@ -8,9 +8,9 @@ All schemas validate input coming from JSON request bodies.
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import List, Optional
+from typing import Optional
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator
 
 
 # =========================================================================== #

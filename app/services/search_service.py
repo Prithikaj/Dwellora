@@ -21,7 +21,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import and_, not_, exists, or_, select, text
+from sqlalchemy import exists, or_, select
 
 from app.extensions import db
 from app.models.building import Building, Floor, Room, Bed

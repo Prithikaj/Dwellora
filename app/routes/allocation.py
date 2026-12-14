@@ -46,11 +46,10 @@ from typing import Optional
 
 from flask import Blueprint, jsonify, render_template, request, abort
 from flask_login import current_user
-from pydantic import ValidationError
 
 from app.services import allocation_service as asvc
 from app.services import search_service as ssvc
-from utils.auth import admin_required, manager_required, resident_required, log_audit
+from utils.auth import manager_required, resident_required, log_audit
 
 allocation_bp = Blueprint("allocation", __name__)
 

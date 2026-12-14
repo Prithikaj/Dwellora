@@ -23,7 +23,6 @@ from __future__ import annotations
 import json
 import os
 import time
-import traceback
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional

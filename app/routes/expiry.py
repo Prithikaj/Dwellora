@@ -7,7 +7,7 @@ GET  /admin/expiry                 admin expiry dashboard (HTML)
 GET  /resident/documents           resident: own document expiry (HTML)
 """
 
-from flask import Blueprint, jsonify, render_template, request, abort
+from flask import Blueprint, jsonify, render_template, request
 from flask_login import current_user
 
 from app.services import expiry_service as esvc

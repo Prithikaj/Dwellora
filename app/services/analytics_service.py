@@ -13,11 +13,11 @@ Provides data for:
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
-from sqlalchemy import func, or_, and_, text
+from sqlalchemy import func, or_
 
 from app.extensions import db
 from app.models.building import Building, Floor, Room, Bed

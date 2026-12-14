@@ -28,10 +28,7 @@ Resident self-service:
 
 from __future__ import annotations
 
-from flask import (
-    Blueprint, jsonify, render_template, request,
-    redirect, url_for, flash, abort,
-)
+from flask import Blueprint, jsonify, render_template, request, abort
 from flask_login import current_user
 from pydantic import ValidationError
 

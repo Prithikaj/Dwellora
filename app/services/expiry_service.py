@@ -19,7 +19,7 @@ APScheduler runs process_expiry_reminders() daily.
 from __future__ import annotations
 
 import hashlib
-from datetime import date, datetime, timezone, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import or_
@@ -192,7 +192,6 @@ def list_expiring_documents(
     """Return employees with documents expiring within days_ahead (or already expired)."""
     from app.models.building import Building, Floor, Room, Bed
     from app.models.allocation import Allocation
-    from sqlalchemy import select
 
     today    = date.today()
     deadline = today + timedelta(days=days_ahead)

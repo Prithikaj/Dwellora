@@ -29,12 +29,10 @@ from app.models.maintenance import (
     Technician,
     MAINTENANCE_CATEGORIES,
     MAINTENANCE_PRIORITIES,
-    MAINTENANCE_STATUSES,
     TECHNICIAN_AVAILABILITY,
 )
 from app.models.notification import Notification
 from app.models.building import Room, Floor, Building
-from app.models.employee import Employee
 from app.models.allocation import Allocation
 
 

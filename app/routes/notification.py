@@ -14,7 +14,7 @@ GET /manager/notifications           notification centre (manager)
 
 import os
 import uuid
-from flask import Blueprint, jsonify, request, render_template, abort, redirect, url_for, current_app
+from flask import Blueprint, jsonify, request, render_template, redirect, url_for, current_app
 from flask_login import current_user
 from werkzeug.utils import secure_filename
 

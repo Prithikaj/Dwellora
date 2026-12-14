@@ -18,8 +18,8 @@ Availability logic:
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from datetime import date, datetime
+from typing import Any, Dict, List, Optional
 
 from sqlalchemy import and_, or_, func
 

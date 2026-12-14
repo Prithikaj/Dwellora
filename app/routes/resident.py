@@ -8,9 +8,7 @@ Residents can only see their own records — enforced here, not just in template
 from datetime import date
 from flask import Blueprint, render_template, abort
 from flask_login import current_user
-from sqlalchemy import or_, and_
 
-from app.models.allocation import Allocation
 from app.models.notification import Notification
 from utils.auth import resident_required
 

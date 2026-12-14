@@ -23,14 +23,13 @@ from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import and_, or_
+from sqlalchemy import or_
 
 from app.extensions import db
 from app.models.billing import (
     RentConfiguration,
     MonthlyCharge,
     Statement,
-    STATEMENT_STATUSES,
     CHARGE_TYPES,
     DEDUCTION_TYPES,
 )

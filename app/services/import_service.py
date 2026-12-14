@@ -69,11 +69,6 @@ def _valid_email(email: str) -> bool:
     return bool(re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email.strip()))
 
 
-def _row_to_dict(row, headers: List[str]) -> Dict[str, Any]:
-    return {h: (cell.value if hasattr(cell, "value") else cell)
-            for h, cell in zip(headers, row)}
-
-
 def _validate_row(
     idx: int, raw: Dict, seen_codes: set, seen_emails: set
 ) -> Tuple[Optional[Dict], List[str]]:
