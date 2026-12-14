@@ -414,12 +414,18 @@ def confirm_checkin(
     if a.status != "confirmed":
         raise ValueError(f"Cannot check-in allocation with status '{a.status}'.")
 
-    a.status = "checked_in"
-    a.actual_check_in = actual_date or _now()
-
     bed = a.bed
     if bed:
+        if bed.room and bed.room.status != "active":
+            raise ValueError(
+                f"Room {bed.room.room_number} is not active (status: {bed.room.status})."
+            )
+        if bed.status == "under_maintenance":
+            raise ValueError(f"Bed {bed.bed_number} is under maintenance.")
         bed.status = "occupied"
+
+    a.status = "checked_in"
+    a.actual_check_in = actual_date or _now()
 
     _write_history(a, "confirmed", "checked_in", actor_id, "Resident checked in.")
     db.session.commit()

@@ -19,7 +19,7 @@ PRORATION FORMULA:
 from __future__ import annotations
 
 import calendar
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -293,10 +293,17 @@ def generate_charge_for_employee(
     total_rent = Decimal("0.00")
     primary_allocation = None
 
-    for alloc in allocations:
-        rate         = _resolve_rate(emp, alloc, year, month)
-        prorated     = prorate(rate, year, month, alloc.check_in_date, alloc.check_out_date)
-        total_rent  += prorated
+    for idx, alloc in enumerate(allocations):
+        rate = _resolve_rate(emp, alloc, year, month)
+        occ_to = alloc.check_out_date
+        if idx + 1 < len(allocations):
+            next_alloc = allocations[idx + 1]
+            if occ_to and next_alloc.check_in_date == occ_to:
+                # Avoid double-counting the handoff day on mid-month transfers
+                occ_to = occ_to - timedelta(days=1)
+        if occ_to is None or occ_to >= alloc.check_in_date:
+            prorated = prorate(rate, year, month, alloc.check_in_date, occ_to)
+            total_rent += prorated
         if primary_allocation is None:
             primary_allocation = alloc
 

@@ -675,3 +675,22 @@ class TestBillingHTMLPages:
             db.session.get(MonthlyCharge, c_d["id"]),
             a, e_res, u_res, b,
         )
+
+    def test_mid_month_transfer_prorated_without_double_counting(self, ctx):
+        b1, _f1, _r1, bd1 = _stack(rent=600, room_type="single")
+        b2, _f2, _r2, bd2 = _stack(rent=900, room_type="double")
+
+        u = _make_user(); e = _make_employee(u)
+        mgr_id = User.query.filter_by(role="manager").first().id
+        a1 = _make_allocation(e.id, bd1.id, date(YEAR, MONTH, 1), date(YEAR, MONTH, 16), status="checked_out")
+        a2 = _make_allocation(e.id, bd2.id, date(YEAR, MONTH, 16), None, status="checked_in")
+
+        charge = svc.generate_charge_for_employee(e.id, YEAR, MONTH, mgr_id)
+        rate1 = svc._resolve_rate(e, a1, YEAR, MONTH)
+        rate2 = svc._resolve_rate(e, a2, YEAR, MONTH)
+        expected = (
+            prorate(rate1, YEAR, MONTH, date(YEAR, MONTH, 1), date(YEAR, MONTH, 15))
+            + prorate(rate2, YEAR, MONTH, date(YEAR, MONTH, 16), None)
+        )
+        assert Decimal(charge["base_rent"]) == expected
+        _cleanup(db.session.get(MonthlyCharge, charge["id"]), a2, a1, e, u, b2, b1)

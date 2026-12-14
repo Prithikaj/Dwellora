@@ -286,6 +286,26 @@ class TestAllocationLifecycle:
             asvc.create_allocation(e.id, bd.id, TODAY, FUTURE, u.id)
         _cleanup(e, u, b)
 
+    def test_checkin_and_transfer_blocked_when_room_under_maintenance(self, ctx):
+        b, f, r, bd = _stack()
+        r2 = _make_room(f.id, status="maintenance")
+        bd2 = _make_bed(r2.id)
+        db.session.commit()
+        u = _make_user(); e = _make_employee(user=u)
+        a = asvc.create_allocation(e.id, bd.id, TODAY, FUTURE, u.id)
+
+        # Transfer into room under maintenance must be rejected
+        with pytest.raises(ValueError, match="not active"):
+            asvc.transfer_resident(a["id"], bd2.id, TODAY, FUTURE, u.id, "Move")
+
+        # Putting already-confirmed room under maintenance blocks check-in
+        r.status = "maintenance"
+        db.session.commit()
+        with pytest.raises(ValueError, match="not active"):
+            asvc.confirm_checkin(a["id"], u.id)
+
+        _cleanup(db.session.get(Allocation, a["id"]), e, u, b)
+
     def test_checkin(self, ctx):
         b, f, r, bd = _stack()
         u = _make_user(); e = _make_employee(user=u)
