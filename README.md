@@ -1,6 +1,6 @@
-# dwellora — Intelligent Employee Accommodation Management System
+# Dwellora — Intelligent Employee Accommodation Management System
 
-> **NectarIT Project 2** | Full-stack Flask + PostgreSQL application  
+> **NectarIT Project** | Full-stack Flask + PostgreSQL application  
 > Covering property inventory, bed allocation & room transfers, technician maintenance workflow, prorated billing & monthly statements, role-based portals, announcements with Gmail SMTP delivery, AI recommendations, natural-language search, occupancy forecasting, and an agentic AI + voice assistant.
 
 ---
