@@ -1,4 +1,4 @@
-﻿"""
+"""
 dwellora â€” Phase 3 Authentication & RBAC test suite.
 
 Demo credentials (seeded):
@@ -108,6 +108,17 @@ class TestLogin:
         r = admin_client.get("/auth/login", follow_redirects=False)
         assert r.status_code == 302
         assert "admin/dashboard" in r.headers["Location"]
+
+    def test_login_switch_clears_existing_session_and_requires_credentials(self, admin_client):
+        # Clicking Sign In from the landing page (?switch=1) must clear any
+        # existing session and show the login form rather than auto-entering.
+        r = admin_client.get("/auth/login?switch=1", follow_redirects=False)
+        assert r.status_code == 200
+        assert b"Sign in to your account" in r.data
+        # Subsequent protected access requires re-authenticating with password
+        r_dash = admin_client.get("/admin/dashboard", follow_redirects=False)
+        assert r_dash.status_code == 302
+        assert "/auth/login" in r_dash.headers["Location"]
 
     def test_empty_credentials_rejected(self, client):
         r = _login(client, "", "")

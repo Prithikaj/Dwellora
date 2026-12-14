@@ -63,6 +63,12 @@ def _can_access_next(user, next_url: str) -> bool:
 @limiter.limit("10 per minute", methods=["POST"])
 def login():
     """Login page and form handler."""
+    if request.method == "GET" and request.args.get("switch") == "1":
+        if current_user.is_authenticated:
+            logout_user()
+            session.clear()
+        return render_template("auth/login.html", email=request.args.get("email", ""))
+
     if current_user.is_authenticated:
         return redirect(_dashboard_for(current_user))
 

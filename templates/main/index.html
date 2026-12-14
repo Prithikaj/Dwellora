@@ -3,23 +3,24 @@
 
 {% block extra_css %}
 <style>
-/* Landing page styles */
+/* Landing page styles — Light Professional Theme */
 .dw-landing-hero {
-  background: linear-gradient(140deg, #070d19 0%, #0f2038 52%, #0a3454 100%);
-  min-height: calc(100vh - 58px);
+  background: linear-gradient(155deg, #ffffff 0%, #f4f8ff 52%, #eef4ff 100%);
+  min-height: calc(100vh - 76px);
   display: flex;
   align-items: center;
   padding: 2.75rem 0;
   position: relative;
   overflow: hidden;
+  border-bottom: 1px solid #e2e8f0;
 }
 .dw-landing-hero::before {
   content: '';
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse at 12% 45%, rgba(6,182,212,.14) 0%, transparent 52%),
-    radial-gradient(ellipse at 86% 18%, rgba(37,99,235,.2) 0%, transparent 50%);
+    radial-gradient(ellipse at 12% 35%, rgba(37, 99, 235, 0.07) 0%, transparent 52%),
+    radial-gradient(ellipse at 86% 18%, rgba(14, 165, 233, 0.08) 0%, transparent 50%);
   pointer-events: none;
 }
 .dw-landing-hero::after {
@@ -27,19 +28,19 @@
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+    linear-gradient(rgba(15, 23, 42, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.03) 1px, transparent 1px);
   background-size: 44px 44px;
-  mask-image: radial-gradient(ellipse at center, rgba(0,0,0,.75) 20%, transparent 80%);
+  mask-image: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.75) 20%, transparent 80%);
   pointer-events: none;
 }
 .dw-hero-eyebrow {
   display: inline-flex;
   align-items: center;
   gap: .5rem;
-  background: rgba(15,23,42,.65);
-  border: 1px solid rgba(56,189,248,.32);
-  color: #bae6fd;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
   font-size: .78rem;
   font-weight: 600;
   padding: .38rem .95rem;
@@ -51,25 +52,25 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #22d3ee;
-  box-shadow: 0 0 0 4px rgba(34,211,238,.2);
+  background: #2563eb;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, .15);
 }
 .dw-hero-headline {
   font-size: clamp(2.2rem, 4.6vw, 3.45rem);
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -.025em;
-  color: #fff;
+  color: #0f172a;
 }
 .dw-hero-headline .accent {
-  background: linear-gradient(90deg, #22d3ee, #60a5fa 60%, #a5b4fc);
+  background: linear-gradient(90deg, #2563eb, #0284c7 65%, #0891b2);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 .dw-hero-sub {
   font-size: 1.04rem;
-  color: rgba(226,232,240,.76);
+  color: #475569;
   line-height: 1.65;
   max-width: 520px;
 }
@@ -83,35 +84,36 @@
   font-size: .95rem;
   padding: .82rem 1.8rem;
   border-radius: .65rem;
-  border: 1px solid rgba(255,255,255,.12);
+  border: 1px solid #1d4ed8;
   text-decoration: none;
   transition: transform .15s, box-shadow .15s, filter .15s;
-  box-shadow: 0 10px 26px rgba(37,99,235,.38);
+  box-shadow: 0 8px 22px rgba(37, 99, 235, .24);
 }
 .dw-hero-cta:hover {
-  filter: brightness(1.08);
+  filter: brightness(1.06);
   color: #fff;
   transform: translateY(-2px);
-  box-shadow: 0 14px 30px rgba(37,99,235,.48);
+  box-shadow: 0 12px 26px rgba(37, 99, 235, .32);
 }
 .dw-hero-cta-ghost {
   display: inline-flex;
   align-items: center;
   gap: .5rem;
-  background: rgba(255,255,255,.06);
-  color: rgba(255,255,255,.9);
+  background: #ffffff;
+  color: #1e293b;
   font-weight: 600;
   font-size: .93rem;
   padding: .82rem 1.55rem;
   border-radius: .65rem;
-  border: 1px solid rgba(255,255,255,.22);
+  border: 1px solid #cbd5e1;
   text-decoration: none;
   transition: all .15s;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, .04);
 }
 .dw-hero-cta-ghost:hover {
-  color: #fff;
-  border-color: rgba(255,255,255,.45);
-  background: rgba(255,255,255,.12);
+  color: #0f172a;
+  border-color: #94a3b8;
+  background: #f8fafc;
 }
 
 /* Executive highlight strip */
@@ -121,7 +123,7 @@
   gap: 1.15rem;
   margin-top: 2.25rem;
   padding-top: 1.65rem;
-  border-top: 1px solid rgba(255,255,255,.12);
+  border-top: 1px solid #e2e8f0;
 }
 @media (max-width: 575.98px) {
   .dw-stats-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -129,23 +131,22 @@
 .dw-stat-item .num {
   font-size: 1.12rem;
   font-weight: 700;
-  color: #fff;
+  color: #0f172a;
   line-height: 1.2;
 }
 .dw-stat-item .lbl {
   font-size: .74rem;
-  color: rgba(148,163,184,.9);
+  color: #64748b;
   font-weight: 500;
   margin-top: .2rem;
 }
 
-/* Bespoke workspace showcase card */
+/* Bespoke pale-blue highlighted workspace showcase card */
 .dw-hero-showcase {
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(160deg, #e0eeff 0%, #cfe4fe 100%);
+  border: 1.5px solid #60a5fa;
   border-radius: 1.15rem;
-  box-shadow: 0 28px 64px rgba(2, 6, 23, 0.55), inset 0 1px 0 rgba(255,255,255,.08);
-  backdrop-filter: blur(12px);
+  box-shadow: 0 22px 50px rgba(37, 99, 235, 0.16), 0 4px 12px rgba(37, 99, 235, 0.08);
   overflow: hidden;
 }
 .dw-showcase-top {
@@ -153,8 +154,8 @@
   align-items: center;
   justify-content: space-between;
   padding: .85rem 1.25rem;
-  background: rgba(255,255,255,.04);
-  border-bottom: 1px solid rgba(255,255,255,.09);
+  background: rgba(191, 219, 254, 0.78);
+  border-bottom: 1px solid #93c5fd;
 }
 .dw-showcase-dots span {
   display: inline-block;
@@ -162,11 +163,11 @@
   height: 8px;
   border-radius: 50%;
   margin-right: 5px;
-  background: rgba(255,255,255,.22);
+  background: #60a5fa;
 }
 .dw-showcase-kpi {
-  background: rgba(255,255,255,.05);
-  border: 1px solid rgba(255,255,255,.08);
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #bfdbfe;
   border-radius: .75rem;
   padding: .8rem .9rem;
 }
@@ -176,13 +177,14 @@
   gap: .85rem;
   padding: .75rem .9rem;
   border-radius: .7rem;
-  background: rgba(255,255,255,.035);
-  border: 1px solid rgba(255,255,255,.07);
-  transition: border-color .18s, background .18s;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #bfdbfe;
+  transition: border-color .18s, background .18s, box-shadow .18s;
 }
 .dw-showcase-row:hover {
-  border-color: rgba(56,189,248,.32);
-  background: rgba(255,255,255,.065);
+  border-color: #60a5fa;
+  background: #ffffff;
+  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.09);
 }
 .dw-showcase-icon {
   width: 36px;
@@ -196,17 +198,18 @@
 }
 
 /* Features section */
-.dw-features-section { background: #f8fafc; }
+.dw-features-section { background: #ffffff; }
 .dw-feat-card {
-  background: #fff;
+  background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: .9rem;
   padding: 1.75rem;
   height: 100%;
-  transition: box-shadow .2s, transform .2s;
+  transition: box-shadow .2s, transform .2s, border-color .2s;
 }
 .dw-feat-card:hover {
-  box-shadow: 0 8px 25px rgba(0,0,0,.08);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, .07);
+  border-color: #cbd5e1;
   transform: translateY(-3px);
 }
 .dw-feat-icon {
@@ -217,21 +220,25 @@
   margin-bottom: 1rem;
 }
 
-/* Portal cards */
+/* Portal cards — Light Theme */
 .dw-portal-strip {
-  background: linear-gradient(135deg, #0f172a, #1e293b);
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
 }
 .dw-pcard {
-  background: rgba(255,255,255,.05);
-  border: 1px solid rgba(255,255,255,.1);
-  border-radius: .9rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: .95rem;
   padding: 2rem 1.5rem;
   text-align: center;
-  transition: border-color .2s, background .2s;
+  height: 100%;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .03);
+  transition: border-color .2s, box-shadow .2s, transform .2s;
 }
 .dw-pcard:hover {
-  border-color: rgba(6,182,212,.4);
-  background: rgba(255,255,255,.08);
+  border-color: #93c5fd;
+  box-shadow: 0 14px 30px rgba(15, 23, 42, .07);
+  transform: translateY(-2px);
 }
 .dw-pcard .picon {
   width: 56px; height: 56px;
@@ -272,31 +279,13 @@
 
         <!-- Primary actions -->
         <div class="d-flex flex-wrap gap-3 align-items-center">
-          {% if current_user is defined and current_user.is_authenticated %}
-            {% set portal_url = url_for('admin.dashboard') if current_user.role == 'admin' else (url_for('manager.dashboard') if current_user.role == 'manager' else url_for('resident.dashboard')) %}
-            <a href="{{ portal_url }}" class="dw-hero-cta">
-              <i class="bi bi-speedometer2"></i>
-              Open My Dashboard
-            </a>
-            <a href="#portals" class="dw-hero-cta-ghost">
-              <i class="bi bi-grid-3x3-gap"></i>
-              Explore Portals
-            </a>
-          {% else %}
-            <a href="{{ url_for('auth.login') }}" class="dw-hero-cta">
-              <i class="bi bi-box-arrow-in-right"></i>
-              Sign In to Portal
-            </a>
-            <a href="{{ url_for('auth.register') }}" class="dw-hero-cta-ghost">
-              <i class="bi bi-person-plus"></i>
-              Resident Sign Up
-            </a>
-          {% endif %}
-        </div>
-
-        <div class="mt-3">
-          <a href="#portals" class="small text-white-50 text-decoration-none">
-            View Admin, Manager &amp; Resident workspaces <i class="bi bi-arrow-down-short"></i>
+          <a href="#portals" class="dw-hero-cta">
+            <i class="bi bi-grid-3x3-gap"></i>
+            Explore Portals
+          </a>
+          <a href="{{ url_for('auth.register') }}" class="dw-hero-cta-ghost">
+            <i class="bi bi-person-plus"></i>
+            Resident Sign Up
           </a>
         </div>
 
@@ -321,15 +310,15 @@
         </div>
       </div>
 
-      <!-- Right: bespoke workspace overview showcase -->
+      <!-- Right: bespoke light workspace overview showcase -->
       <div class="col-lg-6">
         <div class="dw-hero-showcase">
           <div class="dw-showcase-top">
             <div class="d-flex align-items-center gap-2">
               <div class="dw-showcase-dots"><span></span><span></span><span></span></div>
-              <span class="text-white-50 small fw-semibold">dwellora Operations Suite</span>
+              <span class="text-secondary small fw-semibold">dwellora Operations Suite</span>
             </div>
-            <span class="badge rounded-pill" style="background:rgba(34,211,238,.14);color:#67e8f9;border:1px solid rgba(34,211,238,.3)">
+            <span class="badge rounded-pill" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe">
               <i class="bi bi-shield-check me-1"></i>Role-Aware Access
             </span>
           </div>
@@ -339,25 +328,25 @@
             <div class="row g-2 mb-3">
               <div class="col-4">
                 <div class="dw-showcase-kpi">
-                  <div class="text-white-50" style="font-size:.68rem">Occupancy</div>
-                  <div class="text-white fw-bold fs-5">94%</div>
-                  <div class="progress mt-1" style="height:4px;background:rgba(255,255,255,.1)">
-                    <div class="progress-bar bg-info" style="width:94%"></div>
+                  <div class="text-muted" style="font-size:.68rem">Occupancy</div>
+                  <div class="fw-bold fs-5" style="color:#0f172a">94%</div>
+                  <div class="progress mt-1" style="height:4px;background:#e2e8f0">
+                    <div class="progress-bar bg-primary" style="width:94%"></div>
                   </div>
                 </div>
               </div>
               <div class="col-4">
                 <div class="dw-showcase-kpi">
-                  <div class="text-white-50" style="font-size:.68rem">Allocations</div>
-                  <div class="text-white fw-bold fs-5">Real-Time</div>
-                  <div class="text-info" style="font-size:.68rem">Approve &amp; Check-in</div>
+                  <div class="text-muted" style="font-size:.68rem">Allocations</div>
+                  <div class="fw-bold fs-5" style="color:#0f172a">Real-Time</div>
+                  <div class="text-primary fw-medium" style="font-size:.68rem">Approve &amp; Check-in</div>
                 </div>
               </div>
               <div class="col-4">
                 <div class="dw-showcase-kpi">
-                  <div class="text-white-50" style="font-size:.68rem">Maintenance</div>
-                  <div class="text-white fw-bold fs-5">AI Triage</div>
-                  <div class="text-success" style="font-size:.68rem">Voice &amp; QR Intake</div>
+                  <div class="text-muted" style="font-size:.68rem">Maintenance</div>
+                  <div class="fw-bold fs-5" style="color:#0f172a">AI Triage</div>
+                  <div class="text-success fw-medium" style="font-size:.68rem">Voice &amp; QR Intake</div>
                 </div>
               </div>
             </div>
@@ -365,53 +354,53 @@
             <!-- Core workflows -->
             <div class="d-flex flex-column gap-2">
               <div class="dw-showcase-row">
-                <div class="dw-showcase-icon" style="background:rgba(37,99,235,.22);color:#60a5fa">
+                <div class="dw-showcase-icon" style="background:#eff6ff;color:#2563eb">
                   <i class="bi bi-buildings-fill"></i>
                 </div>
                 <div>
-                  <div class="text-white fw-semibold small">Space Explorer &amp; Bed Inventory</div>
-                  <div class="text-white-50" style="font-size:.77rem">Navigate buildings, floors, rooms, and bed availability with instant filtering.</div>
+                  <div class="fw-semibold small" style="color:#0f172a">Space Explorer &amp; Bed Inventory</div>
+                  <div class="text-secondary" style="font-size:.77rem">Navigate buildings, floors, rooms, and bed availability with instant filtering.</div>
                 </div>
               </div>
 
               <div class="dw-showcase-row">
-                <div class="dw-showcase-icon" style="background:rgba(16,185,129,.2);color:#34d399">
+                <div class="dw-showcase-icon" style="background:#ecfdf5;color:#059669">
                   <i class="bi bi-stars"></i>
                 </div>
                 <div>
-                  <div class="text-white fw-semibold small">AI Bed Matching &amp; Natural Search</div>
-                  <div class="text-white-50" style="font-size:.77rem">Query vacant rooms in plain English and review compatibility recommendations.</div>
+                  <div class="fw-semibold small" style="color:#0f172a">AI Bed Matching &amp; Natural Search</div>
+                  <div class="text-secondary" style="font-size:.77rem">Query vacant rooms in plain English and review compatibility recommendations.</div>
                 </div>
               </div>
 
               <div class="dw-showcase-row">
-                <div class="dw-showcase-icon" style="background:rgba(245,158,11,.2);color:#fbbf24">
+                <div class="dw-showcase-icon" style="background:#fffbeb;color:#d97706">
                   <i class="bi bi-mic-fill"></i>
                 </div>
                 <div>
-                  <div class="text-white fw-semibold small">Voice-Enabled Resident Requests</div>
-                  <div class="text-white-50" style="font-size:.77rem">Dictate maintenance tickets or bed preferences, upload photos, and track dispatch.</div>
+                  <div class="fw-semibold small" style="color:#0f172a">Voice-Enabled Resident Requests</div>
+                  <div class="text-secondary" style="font-size:.77rem">Dictate maintenance tickets or bed preferences, upload photos, and track dispatch.</div>
                 </div>
               </div>
 
               <div class="dw-showcase-row">
-                <div class="dw-showcase-icon" style="background:rgba(168,85,247,.2);color:#c084fc">
+                <div class="dw-showcase-icon" style="background:#f5f3ff;color:#7c3aed">
                   <i class="bi bi-receipt-cutoff"></i>
                 </div>
                 <div>
-                  <div class="text-white fw-semibold small">Statements, Forecast &amp; Alerts</div>
-                  <div class="text-white-50" style="font-size:.77rem">Automated prorated billing, 3-month demand projections, and document expiry tracking.</div>
+                  <div class="fw-semibold small" style="color:#0f172a">Statements, Forecast &amp; Alerts</div>
+                  <div class="text-secondary" style="font-size:.77rem">Automated prorated billing, 3-month demand projections, and document expiry tracking.</div>
                 </div>
               </div>
             </div>
 
             <!-- Footer role bar -->
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-3 pt-3" style="border-top:1px solid rgba(255,255,255,.09)">
-              <span class="text-white-50" style="font-size:.74rem">Automatic email portal routing</span>
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-3 pt-3" style="border-top:1px solid #bfdbfe">
+              <span class="text-muted" style="font-size:.74rem">Automatic email portal routing</span>
               <div class="d-flex gap-1">
-                <span class="badge" style="background:rgba(251,191,36,.15);color:#fbbf24">Admin</span>
-                <span class="badge" style="background:rgba(6,182,212,.15);color:#22d3ee">Manager</span>
-                <span class="badge" style="background:rgba(52,211,153,.15);color:#34d399">Resident</span>
+                <span class="badge" style="background:#fef3c7;color:#b45309">Admin</span>
+                <span class="badge" style="background:#e0f2fe;color:#0369a1">Manager</span>
+                <span class="badge" style="background:#d1fae5;color:#047857">Resident</span>
               </div>
             </div>
           </div>
@@ -435,21 +424,21 @@
       <div class="col-md-4">
         <div class="dw-feat-card">
           <div class="dw-feat-icon bg-primary bg-opacity-10 text-primary"><i class="bi bi-house-check-fill"></i></div>
-          <h6 class="fw-bold mb-2">Complete Allocation Lifecycle</h6>
+          <h6 class="fw-bold mb-2" style="color:#0f172a">Complete Allocation Lifecycle</h6>
           <p class="text-muted small mb-0">Request → Approve → Check-in → Transfer → Check-out with full audit trail and concurrent booking protection.</p>
         </div>
       </div>
       <div class="col-md-4">
         <div class="dw-feat-card">
           <div class="dw-feat-icon bg-success bg-opacity-10 text-success"><i class="bi bi-people-fill"></i></div>
-          <h6 class="fw-bold mb-2">Employee Management</h6>
+          <h6 class="fw-bold mb-2" style="color:#0f172a">Employee Management</h6>
           <p class="text-muted small mb-0">HR profiles, contract tracking, visa/ID expiry alerts, bulk Excel import and department filtering.</p>
         </div>
       </div>
       <div class="col-md-4">
         <div class="dw-feat-card">
           <div class="dw-feat-icon bg-warning bg-opacity-10 text-warning"><i class="bi bi-shield-check-fill"></i></div>
-          <h6 class="fw-bold mb-2">Security & Compliance</h6>
+          <h6 class="fw-bold mb-2" style="color:#0f172a">Security &amp; Compliance</h6>
           <p class="text-muted small mb-0">Argon2 passwords, role-based access, CSRF protection, audit logging and resident data isolation.</p>
         </div>
       </div>
@@ -463,79 +452,44 @@
 <section class="dw-portal-strip py-5" id="portals">
   <div class="container-xl">
     <div class="text-center mb-5">
-      <h2 class="fw-bold text-white" style="font-size:1.9rem">Three purpose-built portals</h2>
-      <p style="color:rgba(255,255,255,.5)">Every role gets a tailored, mobile-friendly workspace.</p>
+      <h2 class="fw-bold" style="font-size:1.9rem;color:#0f172a">Three purpose-built portals</h2>
+      <p class="text-muted">Every role gets a tailored, mobile-friendly workspace.</p>
     </div>
     <div class="row g-4 justify-content-center">
 
       <div class="col-md-4">
         <div class="dw-pcard">
-          <div class="picon" style="background:rgba(251,191,36,.15)"><i class="bi bi-shield-lock-fill" style="color:#fbbf24;font-size:1.4rem"></i></div>
-          <h5 class="text-white fw-bold mb-2">Admin</h5>
-          <p style="color:rgba(255,255,255,.55);font-size:.88rem" class="mb-3">User management, system analytics, document expiry alerts, bulk import and full audit logs.</p>
-          <a href="{{ url_for('auth.login') }}" class="btn btn-sm btn-outline-warning fw-semibold px-4">
+          <div class="picon" style="background:#fef3c7"><i class="bi bi-shield-lock-fill" style="color:#d97706;font-size:1.4rem"></i></div>
+          <h5 class="fw-bold mb-2" style="color:#0f172a">Admin</h5>
+          <p class="text-secondary mb-3" style="font-size:.88rem">User management, system analytics, document expiry alerts, bulk import and full audit logs.</p>
+          <a href="{{ url_for('auth.login', switch=1) }}" class="btn btn-sm btn-outline-warning text-dark fw-semibold px-4">
             <i class="bi bi-box-arrow-in-right me-1"></i>Sign In
           </a>
         </div>
       </div>
 
       <div class="col-md-4">
-        <div class="dw-pcard" style="border-color:rgba(6,182,212,.2)">
-          <div class="picon" style="background:rgba(6,182,212,.15)"><i class="bi bi-person-workspace" style="color:#06b6d4;font-size:1.4rem"></i></div>
-          <h5 class="text-white fw-bold mb-2">Manager</h5>
-          <p style="color:rgba(255,255,255,.55);font-size:.88rem" class="mb-3">Allocations, maintenance, billing, Space Explorer, AI search, occupancy forecast and AI assistant.</p>
-          <a href="{{ url_for('auth.login') }}" class="btn btn-sm fw-semibold px-4" style="background:#06b6d4;color:#fff;border:none">
+        <div class="dw-pcard">
+          <div class="picon" style="background:#e0f2fe"><i class="bi bi-person-workspace" style="color:#0284c7;font-size:1.4rem"></i></div>
+          <h5 class="fw-bold mb-2" style="color:#0f172a">Manager</h5>
+          <p class="text-secondary mb-3" style="font-size:.88rem">Allocations, maintenance, billing, Space Explorer, AI search, occupancy forecast and AI assistant.</p>
+          <a href="{{ url_for('auth.login', switch=1) }}" class="btn btn-sm btn-primary fw-semibold px-4">
             <i class="bi bi-box-arrow-in-right me-1"></i>Sign In
           </a>
         </div>
       </div>
 
       <div class="col-md-4">
-        <div class="dw-pcard" style="border-color:rgba(52,211,153,.2)">
-          <div class="picon" style="background:rgba(52,211,153,.15)"><i class="bi bi-house-heart-fill" style="color:#34d399;font-size:1.4rem"></i></div>
-          <h5 class="text-white fw-bold mb-2">Resident</h5>
-          <p style="color:rgba(255,255,255,.55);font-size:.88rem" class="mb-3">View your room, find beds, raise maintenance, download statements and track document expiry.</p>
-          <a href="{{ url_for('auth.login') }}" class="btn btn-sm fw-semibold px-4" style="background:#34d399;color:#0f172a;border:none">
+        <div class="dw-pcard">
+          <div class="picon" style="background:#d1fae5"><i class="bi bi-house-heart-fill" style="color:#059669;font-size:1.4rem"></i></div>
+          <h5 class="fw-bold mb-2" style="color:#0f172a">Resident</h5>
+          <p class="text-secondary mb-3" style="font-size:.88rem">View your room, find beds, raise maintenance, download statements and track document expiry.</p>
+          <a href="{{ url_for('auth.login', switch=1) }}" class="btn btn-sm btn-success fw-semibold px-4">
             <i class="bi bi-box-arrow-in-right me-1"></i>Sign In
           </a>
         </div>
       </div>
 
-    </div>
-
-    <!-- Demo credentials callout -->
-    <div class="mt-5 p-4 rounded-3" style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)">
-      <div class="row align-items-center gy-3">
-        <div class="col-md-3 text-center text-md-start">
-          <div class="text-white fw-bold mb-1"><i class="bi bi-key-fill me-2 text-warning"></i>Demo Credentials</div>
-          <div style="color:rgba(255,255,255,.45);font-size:.8rem">Pre-seeded test accounts</div>
-        </div>
-        <div class="col-md-9">
-          <div class="row g-2">
-            <div class="col-sm-4">
-              <div class="p-2 rounded" style="background:rgba(255,255,255,.07)">
-                <div class="badge bg-warning text-dark mb-1">Admin</div>
-                <div class="text-white small" style="font-size:.78rem">admin@dwellora.local</div>
-                <div style="color:rgba(255,255,255,.45);font-size:.73rem">Admin@1234!</div>
-              </div>
-            </div>
-            <div class="col-sm-4">
-              <div class="p-2 rounded" style="background:rgba(255,255,255,.07)">
-                <div class="badge text-white mb-1" style="background:#06b6d4">Manager</div>
-                <div class="text-white small" style="font-size:.78rem">manager@dwellora.local</div>
-                <div style="color:rgba(255,255,255,.45);font-size:.73rem">Manager@1234!</div>
-              </div>
-            </div>
-            <div class="col-sm-4">
-              <div class="p-2 rounded" style="background:rgba(255,255,255,.07)">
-                <div class="badge text-dark mb-1" style="background:#34d399">Resident</div>
-                <div class="text-white small" style="font-size:.78rem">carlos.reyes@dwellora.local</div>
-                <div style="color:rgba(255,255,255,.45);font-size:.73rem">Resident@1234!</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
 
   </div>
