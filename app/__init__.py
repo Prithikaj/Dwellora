@@ -72,9 +72,10 @@ def create_app(config_name: str = "development") -> Flask:
     _exempt_api_from_csrf(app)
 
     # ------------------------------------------------------------------ #
-    # Error handlers                                                       #
+    # Error handlers & CLI commands                                        #
     # ------------------------------------------------------------------ #
     _register_error_handlers(app)
+    _register_cli_commands(app)
 
     app.logger.info("dwellora started in [%s] mode", config_name.upper())
     return app
@@ -125,7 +126,13 @@ def _register_login_manager(app: Flask) -> None:
 
     @login_manager.user_loader
     def load_user(user_id: str):
-        return db.session.get(User, int(user_id))
+        try:
+            user = db.session.get(User, int(user_id))
+        except (TypeError, ValueError):
+            return None
+        if user is None or not user.is_active:
+            return None
+        return user
 
     @login_manager.unauthorized_handler
     def unauthorized():
@@ -247,3 +254,34 @@ def _register_error_handlers(app: Flask) -> None:
         if _wants_json():
             return jsonify(error="Internal server error"), 500
         return render_template("errors/500.html", error=e), 500
+
+
+def _register_cli_commands(app: Flask) -> None:
+    """Register one-time administrative bootstrap CLI commands."""
+    import click
+
+    @app.cli.command("create-admin")
+    @click.option("--email", prompt=True, help="Admin login email")
+    @click.option("--name", prompt="Full name", help="Admin display name")
+    @click.option("--password", prompt=True, hide_input=True, confirmation_prompt=True)
+    @click.option("--force", is_flag=True, default=False, help="Allow creating another admin if one exists")
+    def create_admin_cmd(email: str, name: str, password: str, force: bool):
+        """Secure one-time CLI command to bootstrap the initial Admin account."""
+        from app.models.user import User
+        from app.models.audit import AuditLog
+        from app.services.auth_service import create_user
+
+        if not force and User.query.filter_by(role="admin").first() is not None:
+            raise click.ClickException(
+                "An Admin account already exists. Pass --force to create an additional admin."
+            )
+        user = create_user(name, email, password, role="admin")
+        db.session.add(AuditLog(
+            user_id=user.id,
+            entity_type="User",
+            entity_id=user.id,
+            action="create",
+            description=f"CLI bootstrap created admin account: {user.email}",
+        ))
+        db.session.commit()
+        click.echo(f"Created admin account #{user.id}: {user.email}")

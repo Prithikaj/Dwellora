@@ -19,9 +19,12 @@ from __future__ import annotations
 from datetime import date
 
 from flask import Blueprint, jsonify, render_template, request
+from flask_login import current_user
 
+from app.extensions import db
+from app.models.building import Floor, Room
 from app.services import explorer_service as svc
-from utils.auth import manager_required
+from utils.auth import manager_required, get_assigned_building_ids, ensure_building_access
 
 explorer_bp = Blueprint("explorer", __name__)
 
@@ -84,6 +87,9 @@ def api_buildings():
         check_out=check_out,
         is_active=is_active,
     )
+    allowed = get_assigned_building_ids(current_user)
+    if allowed is not None:
+        buildings = [b for b in buildings if b["id"] in allowed]
     return _ok({"buildings": buildings})
 
 
@@ -99,6 +105,7 @@ def api_floors(building_id: int):
 
     Query params: check_in, check_out
     """
+    ensure_building_access(building_id)
     check_in  = _date_param("check_in")
     check_out = _date_param("check_out")
     try:
@@ -120,6 +127,9 @@ def api_rooms(floor_id: int):
 
     Query params: check_in, check_out
     """
+    fl = db.session.get(Floor, floor_id)
+    if fl:
+        ensure_building_access(fl.building_id)
     check_in  = _date_param("check_in")
     check_out = _date_param("check_out")
     try:
@@ -141,6 +151,9 @@ def api_beds(room_id: int):
 
     Query params: check_in, check_out
     """
+    rm = db.session.get(Room, room_id)
+    if rm and rm.floor:
+        ensure_building_access(rm.floor.building_id)
     check_in  = _date_param("check_in")
     check_out = _date_param("check_out")
     try:

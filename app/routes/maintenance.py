@@ -47,7 +47,14 @@ from werkzeug.utils import secure_filename
 from app.services import maintenance_service as svc
 from app.services.inventory_service import list_buildings
 from app.extensions import db
-from utils.auth import admin_required, manager_required, resident_required, log_audit
+from utils.auth import (
+    admin_required,
+    manager_required,
+    resident_required,
+    get_assigned_building_ids,
+    ensure_building_access,
+    log_audit,
+)
 
 maintenance_bp = Blueprint("maintenance", __name__)
 
@@ -75,6 +82,13 @@ def _pages():
     page     = max(1, request.args.get("page",     1,  type=int))
     per_page = max(1, min(100, request.args.get("per_page", 20, type=int)))
     return page, per_page
+
+
+def _ensure_req_access(request_id: int) -> dict:
+    req = svc.get_request(request_id, include_assignments=True)
+    if req.get("building_id") is not None:
+        ensure_building_access(req["building_id"], current_user)
+    return req
 
 
 def _allowed_image(filename: str) -> bool:
@@ -160,13 +174,21 @@ def api_list():
     role = current_user.role
 
     emp_id = None
+    building_ids = None
     if role == "resident":
         emp = current_user.employee
         emp_id = emp.id if emp else -1
+    elif role == "manager":
+        building_ids = get_assigned_building_ids(current_user)
+
+    bid = request.args.get("building_id", type=int)
+    if bid is not None and role == "manager":
+        ensure_building_access(bid, current_user)
 
     items, meta = svc.list_requests(
         employee_id=emp_id,
-        building_id=request.args.get("building_id", type=int),
+        building_id=bid,
+        building_ids=building_ids,
         room_id=request.args.get("room_id", type=int),
         category=request.args.get("category"),
         priority=request.args.get("priority"),
@@ -213,7 +235,8 @@ def api_raise():
                   f"Maintenance request raised by {current_user.email}")
         return _ok(req, 201)
     except (KeyError, ValueError) as e:
-        return _err(str(e), 400)
+        msg = str(e)
+        return _err(msg, 409 if "already exists" in msg else 400)
 
 
 @maintenance_bp.get("/api/maintenance/<int:request_id>")
@@ -229,6 +252,8 @@ def api_get(request_id: int):
         emp = current_user.employee
         if emp is None or req["employee_id"] != emp.id:
             abort(403)
+    elif current_user.role == "manager" and req.get("building_id") is not None:
+        ensure_building_access(req["building_id"], current_user)
     return _ok(req)
 
 
@@ -240,11 +265,17 @@ def api_assign(request_id: int):
     if not body.get("technician_id"):
         return _err("technician_id is required.", 400)
     try:
+        _ensure_req_access(request_id)
+        sched = None
+        if body.get("scheduled_at"):
+            from datetime import datetime as _dt
+            sched = _dt.fromisoformat(str(body["scheduled_at"]))
         req = svc.assign_technician(
             request_id=request_id,
             technician_id=int(body["technician_id"]),
             actor_id=current_user.id,
             notes=body.get("notes"),
+            scheduled_at=sched,
         )
         log_audit("update", "MaintenanceRequest", request_id,
                   f"Assigned to technician {body['technician_id']}")
@@ -254,10 +285,11 @@ def api_assign(request_id: int):
 
 
 @maintenance_bp.post("/api/maintenance/<int:request_id>/in-progress")
-@resident_required
+@manager_required
 def api_in_progress(request_id: int):
     body = _j()
     try:
+        _ensure_req_access(request_id)
         return _ok(svc.mark_in_progress(request_id, current_user.id,
                                          body.get("notes", "")))
     except ValueError as e:
@@ -265,12 +297,13 @@ def api_in_progress(request_id: int):
 
 
 @maintenance_bp.post("/api/maintenance/<int:request_id>/resolve")
-@resident_required
+@manager_required
 def api_resolve(request_id: int):
     body = _j()
     try:
+        _ensure_req_access(request_id)
         req = svc.mark_resolved(request_id, current_user.id,
-                                 body.get("notes", ""))
+                                body.get("notes", ""))
         log_audit("update", "MaintenanceRequest", request_id, "Marked resolved.")
         return _ok(req)
     except ValueError as e:
@@ -282,8 +315,11 @@ def api_resolve(request_id: int):
 def api_close(request_id: int):
     body = _j()
     try:
-        return _ok(svc.close_request(request_id, current_user.id,
-                                      body.get("notes", "")))
+        _ensure_req_access(request_id)
+        req = svc.close_request(request_id, current_user.id,
+                                body.get("notes", ""))
+        log_audit("update", "MaintenanceRequest", request_id, "Verified and closed.")
+        return _ok(req)
     except ValueError as e:
         return _err(str(e), 400)
 
@@ -293,8 +329,11 @@ def api_close(request_id: int):
 def api_reopen(request_id: int):
     body = _j()
     try:
-        return _ok(svc.reopen_request(request_id, current_user.id,
-                                       body.get("notes", "")))
+        _ensure_req_access(request_id)
+        req = svc.reopen_request(request_id, current_user.id,
+                                 body.get("notes", ""))
+        log_audit("update", "MaintenanceRequest", request_id, "Reopened.")
+        return _ok(req)
     except ValueError as e:
         return _err(str(e), 400)
 
@@ -307,6 +346,7 @@ def api_update_priority(request_id: int):
     if not priority:
         return _err("priority is required.", 400)
     try:
+        _ensure_req_access(request_id)
         return _ok(svc.update_priority(request_id, priority, current_user.id))
     except ValueError as e:
         return _err(str(e), 400)
@@ -316,12 +356,14 @@ def api_update_priority(request_id: int):
 @resident_required
 def api_history(request_id: int):
     try:
-        # Residents: own requests only
+        # Residents: own requests only; scoped managers: assigned buildings only
         req = svc.get_request(request_id)
         if current_user.role == "resident":
             emp = current_user.employee
             if emp is None or req["employee_id"] != emp.id:
                 abort(403)
+        elif current_user.role == "manager" and req.get("building_id") is not None:
+            ensure_building_access(req["building_id"], current_user)
         return _ok({"history": svc.get_history(request_id)})
     except ValueError as e:
         return _err(str(e), 404)
@@ -331,7 +373,8 @@ def api_history(request_id: int):
 @manager_required
 def api_overdue():
     days = request.args.get("days", 3, type=int)
-    return _ok({"requests": svc.overdue_requests(days_open=days)})
+    bids = get_assigned_building_ids(current_user)
+    return _ok({"requests": svc.overdue_requests(days_open=days, building_ids=bids)})
 
 
 # --------------------------------------------------------------------------- #
@@ -368,13 +411,18 @@ def api_get_technician(tech_id: int):
 
 
 @maintenance_bp.patch("/api/technicians/<int:tech_id>")
-@manager_required
+@admin_required
 def api_update_technician(tech_id: int):
     body = _j()
     try:
-        return _ok(svc.update_technician(tech_id, body))
+        tech = svc.update_technician(tech_id, body)
+        log_audit("update", "Technician", tech_id,
+                  f"Technician {tech['full_name']} updated.")
+        return _ok(tech)
     except ValueError as e:
-        return _err(str(e), 404 if "not found" in str(e) else 400)
+        msg = str(e)
+        status = 409 if "already exists" in msg else (404 if "not found" in msg else 400)
+        return _err(msg, status)
 
 
 # --------------------------------------------------------------------------- #
@@ -385,29 +433,34 @@ def api_update_technician(tech_id: int):
 @manager_required
 def api_recommend_technician():
     category = request.args.get("category", "other")
-    result   = svc.recommend_technician(category)
+    building_name = request.args.get("building_name")
+    result   = svc.recommend_technician(category, building_name=building_name)
     return _ok({"technician": result})
 
 
 # --------------------------------------------------------------------------- #
-# HTML pages — Manager                                                         #
+# HTML pages — Admin & Manager (Maintenance + Technician Directory)            #
 # --------------------------------------------------------------------------- #
 
-@maintenance_bp.get("/maintenance")
-@manager_required
-def maintenance_list():
+def _render_maintenance_list(template_name: str):
     page, per_page = _pages()
-    buildings, _   = list_buildings(page=1, per_page=100, is_active=True)
+    allowed_bids = get_assigned_building_ids(current_user)
+    buildings, _   = list_buildings(page=1, per_page=100, is_active=True, building_ids=allowed_bids)
+    bid = request.args.get("building_id", type=int)
+    if bid is not None and current_user.role == "manager":
+        ensure_building_access(bid, current_user)
     items, meta    = svc.list_requests(
-        building_id=request.args.get("building_id", type=int),
+        building_id=bid,
+        building_ids=allowed_bids,
         category=request.args.get("category"),
         priority=request.args.get("priority"),
         status=request.args.get("status"),
         page=page, per_page=per_page,
+        include_assignments=True,
     )
-    technicians = svc.list_technicians()
+    technicians = svc.list_technicians(active_only=True)
     return render_template(
-        "manager/maintenance_list.html",
+        template_name,
         requests=items, meta=meta,
         buildings=buildings,
         technicians=technicians,
@@ -424,18 +477,71 @@ def maintenance_list():
     )
 
 
-@maintenance_bp.get("/maintenance/<int:request_id>")
+@maintenance_bp.get("/admin/maintenance")
+@admin_required
+def admin_maintenance_list():
+    return _render_maintenance_list("admin/maintenance_list.html")
+
+
+@maintenance_bp.get("/maintenance")
 @manager_required
-def maintenance_detail(request_id: int):
+def maintenance_list():
+    return _render_maintenance_list("manager/maintenance_list.html")
+
+
+@maintenance_bp.get("/admin/maintenance/<int:request_id>")
+@admin_required
+def admin_maintenance_detail(request_id: int):
     try:
         req     = svc.get_request(request_id, include_assignments=True)
         history = svc.get_history(request_id)
     except ValueError:
         abort(404)
-    technicians = svc.list_technicians()
+    technicians = svc.list_technicians(active_only=True)
     return render_template(
-        "manager/maintenance_detail.html",
+        "admin/maintenance_detail.html",
         req=req, history=history, technicians=technicians,
+    )
+
+
+@maintenance_bp.get("/maintenance/<int:request_id>")
+@manager_required
+def maintenance_detail(request_id: int):
+    try:
+        req     = _ensure_req_access(request_id)
+        history = svc.get_history(request_id)
+    except ValueError:
+        abort(404)
+    technicians = svc.list_technicians(active_only=True)
+    tpl = "admin/maintenance_detail.html" if current_user.role == "admin" else "manager/maintenance_detail.html"
+    return render_template(
+        tpl,
+        req=req, history=history, technicians=technicians,
+    )
+
+
+@maintenance_bp.get("/admin/technicians")
+@admin_required
+def admin_technicians_page():
+    technicians = svc.list_technicians(active_only=False)
+    buildings, _ = list_buildings(page=1, per_page=100, is_active=True)
+    return render_template(
+        "admin/technicians.html",
+        technicians=technicians,
+        buildings=buildings,
+    )
+
+
+@maintenance_bp.get("/technicians")
+@manager_required
+def manager_technicians_page():
+    technicians = svc.list_technicians(active_only=True)
+    tpl = "admin/technicians.html" if current_user.role == "admin" else "manager/technicians.html"
+    buildings, _ = list_buildings(page=1, per_page=100, is_active=True, building_ids=get_assigned_building_ids(current_user))
+    return render_template(
+        tpl,
+        technicians=technicians,
+        buildings=buildings,
     )
 
 
@@ -450,7 +556,7 @@ def resident_maintenance_list():
     if emp is None:
         return render_template("resident/maintenance_list.html",
                                requests=[], meta={})
-    items, meta = svc.list_requests(employee_id=emp.id, per_page=50)
+    items, meta = svc.list_requests(employee_id=emp.id, per_page=50, include_assignments=True)
     return render_template("resident/maintenance_list.html",
                            requests=items, meta=meta)
 
@@ -472,21 +578,38 @@ def resident_raise_form():
             Allocation.query
             .filter(
                 Allocation.employee_id == emp.id,
-                Allocation.status.in_(["confirmed", "checked_in"]),
-                Allocation.check_in_date <= today,
+                or_(
+                    Allocation.status == "checked_in",
+                    db.and_(
+                        Allocation.status == "confirmed",
+                        Allocation.check_in_date <= today,
+                    ),
+                ),
                 or_(
                     Allocation.check_out_date.is_(None),
                     Allocation.check_out_date >= today,
                 ),
             )
+            .order_by(Allocation.check_in_date.desc())
             .first()
         )
         if alloc and alloc.bed:
             room = alloc.bed.room
 
+    active_requests = []
+    if emp and room:
+        active_requests, _ = svc.list_requests(
+            room_id=room.id, page=1, per_page=10, include_assignments=True
+        )
+        active_requests = [
+            x for x in active_requests
+            if x["status"] in ("open", "assigned", "in_progress", "reopened")
+        ]
+
     return render_template(
         "resident/maintenance_raise.html",
         room=room,
+        active_requests=active_requests,
         CATEGORIES=["electrical", "plumbing", "hvac", "furniture",
                     "appliance", "cleaning", "structural", "other"],
         PRIORITIES=["low", "medium", "high", "urgent"],
@@ -555,9 +678,20 @@ def resident_raise_qr():
                 message="You are not authorized to raise a request for this room."
             ), 403
 
+    active_requests = []
+    if emp and room:
+        active_requests, _ = svc.list_requests(
+            room_id=room.id, page=1, per_page=10, include_assignments=True
+        )
+        active_requests = [
+            x for x in active_requests
+            if x["status"] in ("open", "assigned", "in_progress", "reopened")
+        ]
+
     return render_template(
         "resident/maintenance_raise.html",
         room=room,
+        active_requests=active_requests,
         CATEGORIES=["electrical", "plumbing", "hvac", "furniture",
                     "appliance", "cleaning", "structural", "other"],
         PRIORITIES=["low", "medium", "high", "urgent"],

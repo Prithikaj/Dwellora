@@ -30,6 +30,7 @@ from app.models.building import (
     Floor,
     Room,
     Bed,
+    ManagerBuilding,
 )
 
 
@@ -42,9 +43,21 @@ def _now() -> datetime:
 
 
 def _serialize_building(b: Building) -> Dict[str, Any]:
+    room_count = db.session.query(func.count(Room.id)).join(Floor).filter(Floor.building_id == b.id).scalar() or 0
+    bed_count = db.session.query(func.count(Bed.id)).join(Room).join(Floor).filter(Floor.building_id == b.id).scalar() or 0
+    managers = [
+        {"id": a.user_id, "full_name": a.user.full_name, "email": a.user.email}
+        for a in b.manager_assignments.all()
+        if a.user
+    ]
     return {
         "id":            b.id,
         "building_name": b.building_name,
+        "building_code": b.building_code,
+        "building_type": b.building_type,
+        "total_floors":  b.total_floors,
+        "capacity":      b.capacity,
+        "amenities":     b.amenities,
         "address":       b.address,
         "worksite":      b.worksite,
         "gender_policy": b.gender_policy,
@@ -53,6 +66,9 @@ def _serialize_building(b: Building) -> Dict[str, Any]:
         "created_at":    b.created_at.isoformat() if b.created_at else None,
         "updated_at":    b.updated_at.isoformat() if b.updated_at else None,
         "floor_count":   b.floors.count(),
+        "room_count":    room_count,
+        "bed_count":     bed_count,
+        "assigned_managers": managers,
     }
 
 
@@ -131,9 +147,12 @@ def list_buildings(
     is_active: Optional[bool] = None,
     worksite: Optional[str] = None,
     gender_policy: Optional[str] = None,
+    building_ids: Optional[List[int]] = None,
 ) -> Tuple[List[Dict], Dict]:
     """Return paginated, filtered list of buildings."""
     q = Building.query.order_by(Building.building_name)
+    if building_ids is not None:
+        q = q.filter(Building.id.in_(building_ids))
 
     if search:
         term = f"%{search}%"
@@ -179,8 +198,17 @@ def create_building(data: Dict) -> Dict:
     if existing:
         raise ValueError(f"A building named '{name}' already exists.")
 
+    code = (data.get("building_code") or "").strip() or None
+    if code and Building.query.filter(func.lower(Building.building_code) == code.lower()).first():
+        raise ValueError(f"Building code '{code}' already exists.")
+
     b = Building(
         building_name = name,
+        building_code = code,
+        building_type = (data.get("building_type") or "").strip() or None,
+        total_floors  = data.get("total_floors"),
+        capacity      = data.get("capacity"),
+        amenities     = (data.get("amenities") or "").strip() or None,
         address       = data.get("address"),
         worksite      = data.get("worksite"),
         gender_policy = data.get("gender_policy", "mixed"),
@@ -212,7 +240,10 @@ def update_building(building_id: int, data: Dict) -> Dict:
             raise ValueError(f"A building named '{new_name}' already exists.")
         b.building_name = new_name
 
-    for field in ("address", "worksite", "gender_policy", "description", "is_active"):
+    for field in (
+        "building_code", "building_type", "total_floors", "capacity",
+        "amenities", "address", "worksite", "gender_policy", "description", "is_active",
+    ):
         if field in data and data[field] is not None:
             setattr(b, field, data[field])
 
@@ -232,6 +263,35 @@ def deactivate_building(building_id: int) -> Dict:
     if not b.is_active:
         raise ValueError(f"Building {building_id} is already inactive.")
     b.is_active = False
+    db.session.commit()
+    return _serialize_building(b)
+
+
+def delete_building_safe(building_id: int) -> None:
+    """Delete a building ONLY if it has zero floors/allocations/maintenance history."""
+    b = db.session.get(Building, building_id)
+    if b is None:
+        raise ValueError(f"Building {building_id} not found.")
+    if b.floors.count() > 0:
+        raise ValueError(
+            "Cannot permanently delete a building with floors, rooms, or occupancy history. Deactivate it instead."
+        )
+    db.session.delete(b)
+    db.session.commit()
+
+
+def assign_building_managers(building_id: int, manager_user_ids: List[int]) -> Dict:
+    """Replace assigned managers for a building."""
+    from app.models.user import User
+    b = db.session.get(Building, building_id)
+    if b is None:
+        raise ValueError(f"Building {building_id} not found.")
+
+    ManagerBuilding.query.filter_by(building_id=building_id).delete()
+    for uid in manager_user_ids:
+        u = db.session.get(User, int(uid))
+        if u and u.role == "manager":
+            db.session.add(ManagerBuilding(user_id=u.id, building_id=building_id))
     db.session.commit()
     return _serialize_building(b)
 
@@ -368,9 +428,12 @@ def list_rooms(
     room_type: Optional[str] = None,
     status: Optional[str] = None,
     gender_eligibility: Optional[str] = None,
+    building_ids: Optional[List[int]] = None,
 ) -> Tuple[List[Dict], Dict]:
     """Return paginated, filtered list of rooms."""
     q = Room.query.join(Floor)
+    if building_ids is not None:
+        q = q.filter(Floor.building_id.in_(building_ids))
 
     if building_id is not None:
         q = q.filter(Floor.building_id == building_id)
@@ -642,15 +705,20 @@ def update_bed(bed_id: int, data: Dict) -> Dict:
 # Inventory history / overview                                                 #
 # =========================================================================== #
 
-def get_inventory_summary(building_id: Optional[int] = None) -> Dict:
+def get_inventory_summary(
+    building_id: Optional[int] = None,
+    building_ids: Optional[List[int]] = None,
+) -> Dict:
     """
     Return a summary dict of counts across the hierarchy.
 
-    Optionally scoped to a single building.
+    Optionally scoped to a single building or allowed building_ids.
     """
     bq = Building.query
     if building_id is not None:
         bq = bq.filter(Building.id == building_id)
+    if building_ids is not None:
+        bq = bq.filter(Building.id.in_(building_ids))
 
     building_ids = [b.id for b in bq.all()]
 

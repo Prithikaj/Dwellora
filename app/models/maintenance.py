@@ -19,6 +19,7 @@ MAINTENANCE_CATEGORIES = (
 MAINTENANCE_PRIORITIES = ("low", "medium", "high", "urgent")
 MAINTENANCE_STATUSES   = ("open", "assigned", "in_progress", "resolved", "closed", "cancelled", "reopened")
 ASSIGNMENT_STATUSES    = ("assigned", "accepted", "in_progress", "completed", "reassigned")
+TECHNICIAN_AVAILABILITY = ("available", "busy", "off_duty")
 
 
 # =========================================================================== #
@@ -26,16 +27,25 @@ ASSIGNMENT_STATUSES    = ("assigned", "accepted", "in_progress", "completed", "r
 # =========================================================================== #
 
 class Technician(TimestampMixin, db.Model):
-    """Maintenance technician / contractor."""
+    """Maintenance technician / contractor (Directory & Assignment model, not a login role)."""
 
     __tablename__ = "technicians"
 
-    id          = db.Column(db.Integer, primary_key=True)
-    full_name   = db.Column(db.String(150), nullable=False)
-    phone       = db.Column(db.String(30),  nullable=True)
-    email       = db.Column(db.String(254), nullable=True, unique=True)
-    speciality  = db.Column(db.String(100), nullable=True)   # e.g. "electrical, plumbing"
-    is_active   = db.Column(db.Boolean,     nullable=False, default=True, index=True)
+    id                  = db.Column(db.Integer, primary_key=True)
+    full_name           = db.Column(db.String(150), nullable=False)
+    phone               = db.Column(db.String(30),  nullable=True)
+    email               = db.Column(db.String(254), nullable=True, unique=True)
+    speciality          = db.Column(db.String(150), nullable=True)   # e.g. "electrical, plumbing"
+    assigned_buildings  = db.Column(db.String(300), nullable=True)   # e.g. "Building A, Building B"
+    availability_status = db.Column(db.String(20),  nullable=False, default="available", index=True)
+    is_active           = db.Column(db.Boolean,     nullable=False, default=True, index=True)
+
+    __table_args__ = (
+        db.CheckConstraint(
+            "availability_status IN ('available','busy','off_duty')",
+            name="ck_technicians_availability",
+        ),
+    )
 
     # Relationships
     assignments = db.relationship(

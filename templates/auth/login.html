@@ -13,22 +13,26 @@
             <div class="dw-login-brand-icon mb-3">
               <i class="bi bi-buildings-fill"></i>
             </div>
-            <h1 class="dw-login-brand-name">dwell<span class="dw-brand-accent">ora</span></h1>
+            <h1 class="dw-login-brand-name mb-1">dwell<span class="dw-brand-accent">ora</span></h1>
           </a>
-          <p class="text-muted small mt-1">Smart Accommodation. Seamless Operations.</p>
+          <p class="text-white-50 small mb-0">Intelligent Employee Accommodation Management</p>
         </div>
 
-        <!-- Card -->
-        <div class="dw-login-card shadow">
+        <!-- Sign-in card -->
+        <div class="dw-login-card">
           <div class="card-body p-4 p-md-5">
-            <h2 class="h5 fw-bold mb-1 text-center">Welcome back</h2>
-            <p class="text-muted text-center small mb-4">Sign in to your portal</p>
+            <div class="text-center mb-4">
+              <h2 class="h5 fw-bold mb-1">Sign in to your account</h2>
+              <p class="text-muted small mb-0">
+                Your email automatically routes you to your Admin, Manager, or Resident portal.
+              </p>
+            </div>
 
             <!-- Flash messages -->
             {% with messages = get_flashed_messages(with_categories=true) %}
               {% for category, message in messages %}
                 {% set bs = 'danger' if category == 'error' else category %}
-                <div class="alert alert-{{ bs }} alert-sm py-2 small" role="alert">
+                <div class="alert alert-{{ bs }} py-2 small" role="alert">
                   {{ message|safe }}
                 </div>
               {% endfor %}
@@ -40,18 +44,18 @@
 
               <!-- Email -->
               <div class="mb-3">
-                <label for="email" class="form-label fw-semibold">Email address</label>
-                <div class="input-group">
-                  <span class="input-group-text bg-light border-end-0">
-                    <i class="bi bi-envelope text-muted"></i>
+                <label for="email" class="form-label fw-semibold">Work Email</label>
+                <div class="input-group dw-login-input-group">
+                  <span class="input-group-text border-end-0">
+                    <i class="bi bi-envelope"></i>
                   </span>
                   <input
                     type="email"
-                    class="form-control border-start-0 ps-0"
+                    class="form-control border-start-0 ps-1"
                     id="email"
                     name="email"
                     value="{{ email|default('') }}"
-                    placeholder="you@example.com"
+                    placeholder="name@company.com"
                     autocomplete="email"
                     required
                     autofocus
@@ -61,35 +65,36 @@
 
               <!-- Password -->
               <div class="mb-3">
-                <div class="d-flex justify-content-between align-items-center">
+                <div class="d-flex justify-content-between align-items-center mb-1">
                   <label for="password" class="form-label fw-semibold mb-0">Password</label>
-                  <a href="{{ url_for('auth.forgot_password') }}" class="small text-muted">Forgot password?</a>
+                  <a href="{{ url_for('auth.forgot_password') }}" class="small text-primary">Forgot password?</a>
                 </div>
-                <div class="input-group mt-1">
-                  <span class="input-group-text bg-light border-end-0">
-                    <i class="bi bi-lock text-muted"></i>
+                <div class="input-group dw-login-input-group">
+                  <span class="input-group-text border-end-0">
+                    <i class="bi bi-lock"></i>
                   </span>
                   <input
                     type="password"
-                    class="form-control border-start-0 border-end-0 ps-0"
+                    class="form-control border-start-0 border-end-0 ps-1"
                     id="password"
                     name="password"
-                    placeholder="••••••••"
+                    placeholder="Enter your password"
                     autocomplete="current-password"
                     required
                   />
-                  <button class="input-group-text bg-light border-start-0" type="button"
-                          onclick="dwTogglePassword('password', this)" title="Show/hide password">
+                  <button class="input-group-text border-start-0" type="button"
+                          onclick="dwTogglePassword('password', this)" title="Show/hide password"
+                          style="cursor:pointer">
                     <i class="bi bi-eye text-muted" id="pwd-eye"></i>
                   </button>
                 </div>
               </div>
 
               <!-- Remember me -->
-              <div class="mb-4">
-                <div class="form-check">
+              <div class="mb-4 d-flex align-items-center justify-content-between">
+                <div class="form-check mb-0">
                   <input class="form-check-input" type="checkbox" id="remember_me" name="remember_me">
-                  <label class="form-check-label small" for="remember_me">Keep me signed in for 7 days</label>
+                  <label class="form-check-label small text-muted" for="remember_me">Keep me signed in for 7 days</label>
                 </div>
               </div>
 
@@ -98,36 +103,42 @@
               </button>
             </form>
 
+            <div class="text-center mt-4 pt-3 border-top small text-muted">
+              New resident employee?
+              <a href="{{ url_for('auth.register') }}" class="fw-semibold text-primary">Create an account</a>
+            </div>
           </div>
         </div>
 
-        <!-- Demo credentials hint -->
+        <!-- Quick Demo Accounts -->
         <div class="dw-demo-hint mt-4 p-3">
-          <p class="small fw-semibold mb-2 text-muted"><i class="bi bi-info-circle me-1"></i>Demo credentials</p>
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <span class="small fw-semibold text-white-50">
+              <i class="bi bi-lightning-charge me-1 text-info"></i>Quick Demo Access
+            </span>
+            <span class="text-white-50" style="font-size:.7rem">Click a role to auto-fill</span>
+          </div>
           <div class="row g-2">
-            <div class="col-12">
-              <div class="dw-cred-row">
-                <span class="dw-role-badge dw-role-admin">Admin</span>
-                <code class="small">admin@dwellora.local</code>
-                <span class="text-muted small mx-1">/</span>
-                <code class="small">Admin@1234!</code>
-              </div>
+            <div class="col-4">
+              <button type="button" class="dw-demo-btn w-100 text-center"
+                      onclick="dwFillDemo('admin@dwellora.local','Admin@1234!')">
+                <span class="dw-role-badge dw-role-admin d-block mb-1">Admin</span>
+                <span class="d-block text-truncate" style="font-size:.68rem">admin@dwellora</span>
+              </button>
             </div>
-            <div class="col-12">
-              <div class="dw-cred-row">
-                <span class="dw-role-badge dw-role-manager">Manager</span>
-                <code class="small">manager@dwellora.local</code>
-                <span class="text-muted small mx-1">/</span>
-                <code class="small">Manager@1234!</code>
-              </div>
+            <div class="col-4">
+              <button type="button" class="dw-demo-btn w-100 text-center"
+                      onclick="dwFillDemo('manager@dwellora.local','Manager@1234!')">
+                <span class="dw-role-badge dw-role-manager d-block mb-1">Manager</span>
+                <span class="d-block text-truncate" style="font-size:.68rem">manager@dwellora</span>
+              </button>
             </div>
-            <div class="col-12">
-              <div class="dw-cred-row">
-                <span class="dw-role-badge dw-role-resident">Resident</span>
-                <code class="small">carlos.reyes@dwellora.local</code>
-                <span class="text-muted small mx-1">/</span>
-                <code class="small">Resident@1234!</code>
-              </div>
+            <div class="col-4">
+              <button type="button" class="dw-demo-btn w-100 text-center"
+                      onclick="dwFillDemo('carlos.reyes@dwellora.local','Resident@1234!')">
+                <span class="dw-role-badge dw-role-resident d-block mb-1">Resident</span>
+                <span class="d-block text-truncate" style="font-size:.68rem">carlos.reyes</span>
+              </button>
             </div>
           </div>
         </div>
@@ -150,6 +161,12 @@ function dwTogglePassword(inputId, btn) {
     input.type = 'password';
     icon.classList.replace('bi-eye-slash', 'bi-eye');
   }
+}
+
+function dwFillDemo(email, password) {
+  document.getElementById('email').value = email;
+  document.getElementById('password').value = password;
+  document.getElementById('email').focus();
 }
 </script>
 {% endblock %}

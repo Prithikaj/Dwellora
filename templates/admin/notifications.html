@@ -1,0 +1,15 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Announcements &amp; Notifications{% endblock %}
+
+{% block extra_css %}
+{% include "manager/_notifications_styles.html" %}
+{% endblock %}
+
+{% block admin_content %}
+{% include "manager/_notifications_body.html" %}
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+{% include "manager/_notifications_scripts.html" %}
+{% endblock %}

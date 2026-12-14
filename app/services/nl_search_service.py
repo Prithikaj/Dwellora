@@ -71,10 +71,15 @@ def _keyword_extract(query: str) -> Dict[str, Any]:
     if "sharing" in q and "room_type" not in out:
         out["room_type"] = "double"
 
-    # --- Budget ---
-    m = re.search(r'[₹$]?\s*(\d[\d,]*)\s*(?:per month|/month|monthly|a month|pm)?', q)
+    # --- Budget (require explicit currency symbol, limit preposition, or rate suffix) ---
+    m = re.search(
+        r'(?:(?:₹|\$|rs\.?|inr|usd)\s*(\d[\d,]*)|'
+        r'(?:under|below|max|maximum|budget|less than|at most|up to|upto)\s*[₹$]?\s*(\d[\d,]*)|'
+        r'(\d[\d,]*)\s*(?:per month|/month|/mo|monthly|a month|pm)\b)',
+        q,
+    )
     if m:
-        raw = m.group(1).replace(",", "")
+        raw = next((g for g in m.groups() if g), "").replace(",", "")
         try:
             out["max_rent"] = Decimal(raw)
         except InvalidOperation:
@@ -93,7 +98,7 @@ def _keyword_extract(query: str) -> Dict[str, Any]:
             out["shift"] = s
             break
 
-    # --- Building name (look for known buildings) ---
+    # --- Building name (look for known buildings or "Building <X>") ---
     buildings = Building.query.filter_by(is_active=True).all()
     for b in buildings:
         if b.building_name.lower() in q or \
@@ -101,6 +106,25 @@ def _keyword_extract(query: str) -> Dict[str, Any]:
             out["building_id"]   = b.id
             out["building_name"] = b.building_name
             break
+    if "building_name" not in out:
+        bm = re.search(r'\b(?:building|block)\s+([a-z0-9]+)\b', q)
+        if bm:
+            token = bm.group(1)
+            for b in buildings:
+                if b.building_name.lower().endswith(f" {token}") or b.building_name.lower() == token:
+                    out["building_id"]   = b.id
+                    out["building_name"] = b.building_name
+                    break
+            if "building_name" not in out:
+                out["building_name"] = f"Building {token.upper()}"
+
+    # --- Team / Department hints ---
+    if "same team" in q or "same department" in q:
+        out["department"] = "Same team / co-located"
+    else:
+        dm = re.search(r'\b(?:from|in)\s+([a-z]+)\s+(?:department|team)\b', q)
+        if dm:
+            out["department"] = dm.group(1).capitalize()
 
     # --- Check-in date ---
     # "next 30 days" / "next N days"

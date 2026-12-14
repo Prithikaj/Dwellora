@@ -778,3 +778,160 @@ class TestHTMLPages:
     def test_resident_sidebar_has_my_room_link(self, resident_client):
         r = resident_client.get("/resident/dashboard")
         assert b"My Room" in r.data or b"my-allocation" in r.data
+
+
+class TestResidentFilterAndDirectApprove:
+
+    @staticmethod
+    def _login_client(app, email, password):
+        from flask import g as _flask_g
+        _flask_g.pop("_login_user", None)
+        c = app.test_client()
+        c.post("/auth/login", data={"email": email, "password": password}, follow_redirects=False)
+        _flask_g.pop("_login_user", None)
+        return c
+
+    def test_resident_search_filters_and_chosen_bed_direct_approve(self, app, ctx):
+        from flask import g as _flask_g
+
+        b_male = _make_building(gender_policy="male")
+        f_m = _make_floor(b_male.id)
+        rm_m = _make_room(f_m.id, gender="male", rent=900, amenities="wifi,ac")
+        bed_m = _make_bed(rm_m.id)
+
+        b_fem = _make_building(gender_policy="female")
+        f_f = _make_floor(b_fem.id)
+        rm_f = _make_room(f_f.id, gender="female", rent=900, amenities="wifi,ac")
+        bed_f = _make_bed(rm_f.id)
+
+        u_res = _make_user("resident")
+        e_res = _make_employee(u_res, gender="male")
+        db.session.commit()
+
+        c_res = self._login_client(app, u_res.email, "Test@12345!")
+        # Search for female building as male resident -> blocked by resident gender eligibility
+        r_f = c_res.get(f"/api/beds/search?check_in={TODAY}&check_out={FUTURE}&building_id={b_fem.id}")
+        assert r_f.status_code == 200
+        assert [x["bed_id"] for x in r_f.get_json()["beds"]] == []
+
+        # Search matching building + amenities + max_rent -> returns bed_m
+        r_m = c_res.get(
+            f"/api/beds/search?check_in={TODAY}&check_out={FUTURE}&building_id={b_male.id}&max_rent=950&amenities=wifi,ac"
+        )
+        assert r_m.status_code == 200
+        assert bed_m.id in [x["bed_id"] for x in r_m.get_json()["beds"]]
+
+        # Resident submits request for bed_m
+        _flask_g.pop("_login_user", None)
+        r_sub = c_res.post(
+            "/api/allocation-requests",
+            json={
+                "requested_check_in": str(TODAY),
+                "requested_check_out": str(FUTURE),
+                "requested_bed_id": bed_m.id,
+            },
+            content_type="application/json",
+        )
+        assert r_sub.status_code == 201
+        req = r_sub.get_json()
+        assert req["requested_bed_id"] == bed_m.id
+        assert req["requested_bed_room"] == rm_m.room_number
+        assert req["requested_bed_building"] == b_male.building_name
+
+        # Manager sees chosen bed in /allocation-requests HTML and can approve directly without re-searching bed_id
+        c_mgr = self._login_client(app, "manager@dwellora.local", "Manager@1234!")
+        r_html = c_mgr.get("/allocation-requests")
+        assert r_html.status_code == 200
+        assert f'data-bed-id="{bed_m.id}"'.encode() in r_html.data
+
+        _flask_g.pop("_login_user", None)
+        r_app = c_mgr.post(
+            f"/api/allocation-requests/{req['id']}/approve",
+            json={},
+            content_type="application/json",
+        )
+        assert r_app.status_code == 200
+        res_json = r_app.get_json()
+        assert res_json["request"]["status"] == "approved"
+        assert res_json["allocation"]["bed_id"] == bed_m.id
+
+        alloc_obj = db.session.get(Allocation, res_json["allocation"]["id"])
+        req_obj = db.session.get(AllocationRequest, req["id"])
+        _cleanup(alloc_obj, req_obj, e_res, u_res, b_male, b_fem)
+
+    def test_admin_sidebar_consistent_and_edit_user_works(self, app, ctx):
+        from flask import g as _flask_g
+
+        c_admin = self._login_client(app, "admin@dwellora.local", "Admin@1234!")
+        for path in ("/admin/dashboard", "/employees", "/allocations", "/allocation-requests", "/admin/maintenance", "/admin/technicians", "/admin/notifications"):
+            _flask_g.pop("_login_user", None)
+            resp = c_admin.get(path)
+            assert resp.status_code == 200, f"{path} failed"
+            assert b'id="adminSidebar"' in resp.data, f"{path} reshuffled away from adminSidebar"
+            assert b'id="managerSidebar"' not in resp.data
+
+        u = _make_user("resident")
+        e = _make_employee(u, gender="male")
+        db.session.commit()
+
+        new_email = f"edited_{uid()}@t.com"
+        _flask_g.pop("_login_user", None)
+        r_edit = c_admin.post(
+            f"/admin/users/{u.id}/edit",
+            data={
+                "full_name": "Updated Name",
+                "email": new_email,
+                "employee_code": e.employee_code,
+                "department": "Logistics",
+                "worksite": "Port Terminal",
+                "gender": "male",
+            },
+            follow_redirects=False,
+        )
+        assert r_edit.status_code == 302
+        db.session.expire_all()
+        u_db = db.session.get(User, u.id)
+        e_db = db.session.get(Employee, e.id)
+        assert u_db.full_name == "Updated Name"
+        assert u_db.email == new_email
+        assert e_db.department == "Logistics"
+        assert e_db.worksite == "Port Terminal"
+
+        # Non-admin blocked from editing user
+        c_res = self._login_client(app, "carlos.reyes@dwellora.local", "Resident@1234!")
+        assert c_res.post(f"/admin/users/{u.id}/edit", data={"full_name": "Hack", "email": new_email}).status_code == 403
+
+        _cleanup(e_db, u_db)
+
+    def test_resident_profile_lists_all_bookings_and_requests(self, app, ctx):
+        from flask import g as _flask_g
+
+        b1, f1, rm1, bed1 = _stack()
+        b2, f2, rm2, bed2 = _stack()
+        u_res = _make_user("resident")
+        e_res = _make_employee(u_res, gender="male")
+        db.session.commit()
+
+        a_past = _make_allocation(e_res.id, bed1.id, PAST, PAST + timedelta(days=10), status="checked_out")
+        a_cur = _make_allocation(e_res.id, bed2.id, TODAY, FUTURE, status="checked_in")
+        req_obj = AllocationRequest(
+            employee_id=e_res.id,
+            preferred_building_id=b2.id,
+            requested_bed_id=bed2.id,
+            requested_check_in=TODAY,
+            requested_check_out=FUTURE,
+            status="approved",
+        )
+        db.session.add(req_obj)
+        db.session.commit()
+
+        c_res = self._login_client(app, u_res.email, "Test@12345!")
+        r_prof = c_res.get("/resident/profile")
+        assert r_prof.status_code == 200
+        assert rm1.room_number.encode() in r_prof.data
+        assert rm2.room_number.encode() in r_prof.data
+        assert str(PAST).encode() in r_prof.data
+        assert str(TODAY).encode() in r_prof.data
+        assert b"All Bookings" in r_prof.data
+
+        _cleanup(req_obj, a_past, a_cur, e_res, u_res, b1, b2)

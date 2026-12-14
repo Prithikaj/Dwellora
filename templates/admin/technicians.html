@@ -1,0 +1,289 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Technician Directory{% endblock %}
+
+{% block extra_css %}
+<style>
+.tech-card{background:#fff;border:1px solid var(--dw-gray-200);border-radius:var(--dw-radius);padding:1.1rem;box-shadow:var(--dw-shadow-sm);height:100%;display:flex;flex-direction:column;justify-content:space-between;transition:box-shadow .15s}
+.tech-card:hover{box-shadow:var(--dw-shadow)}
+.tech-avatar{width:40px;height:40px;border-radius:50%;background:#eff6ff;color:#1d4ed8;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.95rem;flex-shrink:0}
+</style>
+{% endblock %}
+
+{% block admin_content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-wrench-adjustable-circle-fill text-primary me-2"></i>Technician Directory</h4>
+    <p class="text-muted small mb-0">Manage maintenance technicians, trade skills, building coverage, and availability (directory &amp; dispatch only).</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('maintenance.admin_maintenance_list') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-tools me-1"></i>Maintenance Requests
+    </a>
+    <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btn-add-tech">
+      <i class="bi bi-plus-circle me-1"></i>Add Technician
+    </button>
+  </div>
+</div>
+
+{% set avail_cnt = technicians|selectattr('effective_status', 'equalto', 'available')|list|length %}
+{% set busy_cnt  = technicians|selectattr('effective_status', 'equalto', 'busy')|list|length %}
+{% set jobs_cnt  = technicians|sum(attribute='active_jobs') %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-md-3"><div class="dw-stat-card"><div class="dw-stat-icon bg-primary-subtle text-primary"><i class="bi bi-people-fill"></i></div><div><div class="text-muted small">Technicians</div><div class="fs-4 fw-bold">{{ technicians|length }}</div></div></div></div>
+  <div class="col-6 col-md-3"><div class="dw-stat-card"><div class="dw-stat-icon bg-success-subtle text-success"><i class="bi bi-check-circle-fill"></i></div><div><div class="text-muted small">Available</div><div class="fs-4 fw-bold text-success">{{ avail_cnt }}</div></div></div></div>
+  <div class="col-6 col-md-3"><div class="dw-stat-card"><div class="dw-stat-icon bg-warning-subtle text-warning"><i class="bi bi-hourglass-split"></i></div><div><div class="text-muted small">Busy</div><div class="fs-4 fw-bold text-warning">{{ busy_cnt }}</div></div></div></div>
+  <div class="col-6 col-md-3"><div class="dw-stat-card"><div class="dw-stat-icon bg-info-subtle text-info"><i class="bi bi-clipboard-check-fill"></i></div><div><div class="text-muted small">Active Jobs</div><div class="fs-4 fw-bold">{{ jobs_cnt }}</div></div></div></div>
+</div>
+
+<!-- Filter bar -->
+<div class="dw-card p-3 mb-3">
+  <div class="row g-2 align-items-center">
+    <div class="col-md-5">
+      <input id="tech-search" type="search" class="form-control form-control-sm" placeholder="Search by name, skill (Plumbing, Electrical...), or building...">
+    </div>
+    <div class="col-md-3">
+      <select id="tech-avail-filter" class="form-select form-select-sm">
+        <option value="">All Statuses</option>
+        <option value="available">Available</option>
+        <option value="busy">Busy</option>
+        <option value="off_duty">Off Duty</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3" id="tech-grid">
+  {% for t in technicians %}
+  <div class="col-md-6 col-xl-4 tech-item"
+       data-search="{{ (t.full_name ~ ' ' ~ (t.speciality or '') ~ ' ' ~ (t.assigned_buildings or ''))|lower }}"
+       data-status="{{ t.effective_status }}">
+    <div class="tech-card {% if not t.is_active %}opacity-75 bg-light{% endif %}">
+      <div>
+        <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+          <div class="d-flex align-items-center gap-2 min-width-0">
+            <div class="tech-avatar">{{ t.full_name[0]|upper }}</div>
+            <div class="min-width-0">
+              <div class="fw-bold text-truncate">{{ t.full_name }}</div>
+              <div class="text-muted small text-truncate">{{ t.speciality or 'General Maintenance' }}</div>
+            </div>
+          </div>
+          {% if not t.is_active %}
+            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Inactive</span>
+          {% elif t.effective_status == 'available' %}
+            <span class="badge bg-success-subtle text-success border border-success-subtle">Available</span>
+          {% elif t.effective_status == 'busy' %}
+            <span class="badge bg-warning-subtle text-warning border border-warning-subtle">Busy</span>
+          {% else %}
+            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Off Duty</span>
+          {% endif %}
+        </div>
+
+        <div class="small text-muted mb-1">
+          <i class="bi bi-building me-1 text-primary"></i>
+          <strong>Buildings:</strong> {{ t.assigned_buildings or 'All Buildings' }}
+        </div>
+        <div class="small text-muted mb-1">
+          <i class="bi bi-telephone me-1"></i>{{ t.phone or 'No phone' }}
+          {% if t.email %} &bull; <i class="bi bi-envelope ms-1 me-1"></i>{{ t.email }}{% endif %}
+        </div>
+        <div class="small text-muted">
+          <i class="bi bi-briefcase me-1"></i>Active jobs: <strong>{{ t.active_jobs }}</strong>
+        </div>
+      </div>
+
+      <div class="d-flex align-items-center justify-content-between gap-2 mt-3 pt-2 border-top">
+        <button type="button" class="btn btn-outline-primary btn-sm btn-edit-tech"
+                data-tech='{{ t|tojson }}'>
+          <i class="bi bi-pencil me-1"></i>Edit
+        </button>
+        <button type="button" class="btn btn-sm {% if t.is_active %}btn-outline-secondary{% else %}btn-outline-success{% endif %} btn-toggle-tech"
+                data-id="{{ t.id }}" data-active="{{ 'true' if t.is_active else 'false' }}">
+          {{ 'Deactivate' if t.is_active else 'Activate' }}
+        </button>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="col-12">
+    <div class="dw-card p-5 text-center text-muted">
+      <i class="bi bi-wrench-adjustable fs-2 d-block mb-2 opacity-25"></i>
+      No technicians in the directory yet. Click <strong>Add Technician</strong> to create one.
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Add / Edit Technician Modal -->
+<div class="modal fade" id="techModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold" id="techModalTitle"><i class="bi bi-person-plus-fill text-primary me-2"></i>Add Technician</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body pt-0">
+        <div id="tech-err" class="alert alert-danger d-none small mb-2"></div>
+        <input type="hidden" id="t-id">
+        <div class="mb-2">
+          <label for="t-name" class="form-label small fw-semibold">Full Name *</label>
+          <input id="t-name" class="form-control form-control-sm" placeholder="e.g. Ravi Kumar">
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-md-6">
+            <label for="t-phone" class="form-label small fw-semibold">Phone (SMS alerts)</label>
+            <input id="t-phone" class="form-control form-control-sm" placeholder="+971-55-1234567">
+          </div>
+          <div class="col-md-6">
+            <label for="t-email" class="form-label small fw-semibold">Email (alerts)</label>
+            <input id="t-email" type="email" class="form-control form-control-sm" placeholder="ravi@dwellora.local">
+          </div>
+        </div>
+        <div class="mb-2">
+          <label for="t-spec" class="form-label small fw-semibold">Skills / Speciality</label>
+          <input id="t-spec" class="form-control form-control-sm" placeholder="e.g. Plumbing, Electrical, Carpentry, HVAC">
+        </div>
+        <div class="mb-2">
+          <label for="t-bldgs" class="form-label small fw-semibold">Assigned Buildings</label>
+          <input id="t-bldgs" class="form-control form-control-sm" placeholder="e.g. Building A, Building B (leave blank for all)">
+          {% if buildings %}
+          <div class="d-flex flex-wrap gap-1 mt-1">
+            {% for b in buildings %}
+            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 btn-bldg-chip" style="font-size:.7rem" data-name="{{ b.building_name }}">
+              + {{ b.building_name }}
+            </button>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+        <div class="row g-2 align-items-center">
+          <div class="col-md-6">
+            <label for="t-avail" class="form-label small fw-semibold">Availability</label>
+            <select id="t-avail" class="form-select form-select-sm">
+              <option value="available">Available</option>
+              <option value="busy">Busy</option>
+              <option value="off_duty">Off Duty</option>
+            </select>
+          </div>
+          <div class="col-md-6 pt-md-3">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="t-active" checked>
+              <label class="form-check-label small fw-semibold" for="t-active">Active in directory</label>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btn-save-tech">Save Technician</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+<script>
+const techModalEl = document.getElementById('techModal');
+function _techModal() {
+  if (techModalEl.parentElement !== document.body) document.body.appendChild(techModalEl);
+  return bootstrap.Modal.getOrCreateInstance(techModalEl);
+}
+
+function _filterTechs() {
+  const q = (document.getElementById('tech-search').value || '').trim().toLowerCase();
+  const st = document.getElementById('tech-avail-filter').value;
+  document.querySelectorAll('.tech-item').forEach(el => {
+    const matchQ = !q || el.dataset.search.includes(q);
+    const matchS = !st || el.dataset.status === st;
+    el.classList.toggle('d-none', !(matchQ && matchS));
+  });
+}
+document.getElementById('tech-search')?.addEventListener('input', _filterTechs);
+document.getElementById('tech-avail-filter')?.addEventListener('change', _filterTechs);
+
+document.querySelectorAll('.btn-bldg-chip').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const inp = document.getElementById('t-bldgs');
+    const cur = inp.value.split(',').map(s => s.trim()).filter(Boolean);
+    if (!cur.includes(btn.dataset.name)) cur.push(btn.dataset.name);
+    inp.value = cur.join(', ');
+  });
+});
+
+document.getElementById('btn-add-tech')?.addEventListener('click', () => {
+  document.getElementById('techModalTitle').innerHTML = '<i class="bi bi-person-plus-fill text-primary me-2"></i>Add Technician';
+  document.getElementById('tech-err').classList.add('d-none');
+  document.getElementById('t-id').value = '';
+  document.getElementById('t-name').value = '';
+  document.getElementById('t-phone').value = '';
+  document.getElementById('t-email').value = '';
+  document.getElementById('t-spec').value = '';
+  document.getElementById('t-bldgs').value = '';
+  document.getElementById('t-avail').value = 'available';
+  document.getElementById('t-active').checked = true;
+  _techModal().show();
+});
+
+document.querySelectorAll('.btn-edit-tech').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const t = JSON.parse(btn.dataset.tech);
+    document.getElementById('techModalTitle').innerHTML = '<i class="bi bi-pencil-square text-primary me-2"></i>Edit Technician';
+    document.getElementById('tech-err').classList.add('d-none');
+    document.getElementById('t-id').value = t.id;
+    document.getElementById('t-name').value = t.full_name || '';
+    document.getElementById('t-phone').value = t.phone || '';
+    document.getElementById('t-email').value = t.email || '';
+    document.getElementById('t-spec').value = t.speciality || '';
+    document.getElementById('t-bldgs').value = t.assigned_buildings || '';
+    document.getElementById('t-avail').value = t.availability_status || 'available';
+    document.getElementById('t-active').checked = !!t.is_active;
+    _techModal().show();
+  });
+});
+
+document.getElementById('btn-save-tech')?.addEventListener('click', async () => {
+  const errBox = document.getElementById('tech-err');
+  errBox.classList.add('d-none');
+  const id = document.getElementById('t-id').value;
+  const payload = {
+    full_name: document.getElementById('t-name').value.trim(),
+    phone: document.getElementById('t-phone').value.trim() || null,
+    email: document.getElementById('t-email').value.trim() || null,
+    speciality: document.getElementById('t-spec').value.trim() || null,
+    assigned_buildings: document.getElementById('t-bldgs').value.trim() || null,
+    availability_status: document.getElementById('t-avail').value,
+    is_active: document.getElementById('t-active').checked,
+  };
+  if (!payload.full_name) {
+    errBox.textContent = 'Full name is required.';
+    errBox.classList.remove('d-none');
+    return;
+  }
+  const url = id ? `/api/technicians/${id}` : '/api/technicians';
+  const method = id ? 'PATCH' : 'POST';
+  const r = await fetch(url, { method, body: JSON.stringify(payload) });
+  const data = await r.json();
+  if (!r.ok) {
+    errBox.textContent = data.error || 'Failed to save technician.';
+    errBox.classList.remove('d-none');
+    return;
+  }
+  _techModal().hide();
+  DWToast.success(id ? 'Technician updated.' : 'Technician added to directory.');
+  setTimeout(() => window.location.reload(), 650);
+});
+
+document.querySelectorAll('.btn-toggle-tech').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const activeNow = btn.dataset.active === 'true';
+    const r = await fetch(`/api/technicians/${btn.dataset.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_active: !activeNow }),
+    });
+    if (r.ok) window.location.reload();
+    else DWToast.error('Failed to update technician status.');
+  });
+});
+</script>
+{% endblock %}

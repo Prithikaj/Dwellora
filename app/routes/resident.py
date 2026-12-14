@@ -8,6 +8,7 @@ Residents can only see their own records — enforced here, not just in template
 from datetime import date
 from flask import Blueprint, render_template, abort
 from flask_login import current_user
+from sqlalchemy import or_, and_
 
 from app.models.allocation import Allocation
 from app.models.notification import Notification
@@ -24,19 +25,8 @@ def dashboard():
 
     current_allocation = None
     if employee:
-        today = date.today()
-        current_allocation = (
-            Allocation.query
-            .filter_by(employee_id=employee.id)
-            .filter(Allocation.status.in_(["confirmed", "checked_in"]))
-            .filter(Allocation.check_in_date <= today)
-            .filter(
-                (Allocation.check_out_date == None) |
-                (Allocation.check_out_date >= today)
-            )
-            .order_by(Allocation.check_in_date.desc())
-            .first()
-        )
+        from app.services.allocation_service import _find_active_allocation_obj
+        current_allocation = _find_active_allocation_obj(employee.id)
 
     unread_notifications = []
     if current_user.id:

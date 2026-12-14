@@ -584,7 +584,8 @@ const DWExplorer = (() => {
   function _esc(s) {
     return String(s)
       .replace(/&/g,"&amp;").replace(/</g,"&lt;")
-      .replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+      .replace(/>/g,"&gt;").replace(/"/g,"&quot;")
+      .replace(/'/g,"&#39;");
   }
 
   /* ---- Occupancy bar SVG arc -------------------------------- */
@@ -963,12 +964,12 @@ const DWExplorer = (() => {
       `Bed ${bedNumber}`,
       _checkIn || new Date().toISOString().split('T')[0],
       _checkOut || '',
-      () => window.location.reload()
+      () => { if (_roomId) goBeds(_roomId); else window.location.reload(); }
     );
   }
 
   /* ---- Public API ------------------------------------------- */
-  return { goBuildings, goFloors, goRooms, goBeds, beginAllocate, _selectEmployee };
+  return { goBuildings, goFloors, goRooms, goBeds, beginAllocate };
 })();
 
 /* ---- Boot -------------------------------------------------- */

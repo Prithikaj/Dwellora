@@ -456,7 +456,14 @@ def _deterministic_plan(query: str, agent: str, context: Dict) -> List[Dict]:
             plan.append({"tool": "get_building_occupancy", "args": {}})
 
     elif agent == "maintenance":
-        if any(w in q for w in ("classify", "complain", "issue")):
+        if "recommend" in q or "technician" in q:
+            cat = "other"
+            for c in ("electrical", "plumbing", "hvac", "furniture", "appliance", "cleaning", "structural"):
+                if c in q:
+                    cat = c
+                    break
+            plan.append({"tool": "recommend_technician", "args": {"category": cat}})
+        elif any(w in q for w in ("classify", "complain", "issue")):
             desc = context.get("description", query)
             plan.append({"tool": "classify_complaint", "args": {"description": desc}})
         else:
@@ -516,7 +523,41 @@ def _build_response(query: str, agent: str, steps: List[Dict]) -> str:
                     )
         elif tool == "get_open_requests":
             total = result.get("total", 0)
-            lines.append(f"- There are **{total}** open maintenance requests.")
+            lines.append(f"- There are **{total}** open maintenance request(s).")
+            for req in result.get("requests", [])[:5]:
+                lines.append(
+                    f"  - **#{req['id']}** ({req.get('category', 'other')}, {req.get('priority', 'medium')}): "
+                    f"{req.get('building_name') or '—'} Rm {req.get('room_number') or '—'}"
+                )
+        elif tool == "recommend_technician":
+            tech = result.get("technician")
+            if tech:
+                lines.append(
+                    f"- Recommended technician: **{tech['full_name']}** "
+                    f"({tech.get('speciality') or 'General'}, {tech.get('active_jobs', 0)} active job(s))."
+                )
+            else:
+                lines.append("- No active technicians are currently available.")
+        elif tool == "get_building_occupancy":
+            occ = result.get("occupancy_pct")
+            lines.append(
+                f"- Occupancy: **{occ}%** ({result.get('occupied_beds', 0)}/{result.get('total_beds', 0)} beds occupied, "
+                f"{result.get('available_beds', 0)} available)."
+            )
+        elif tool == "get_upcoming_checkouts":
+            cos = result.get("checkouts", [])
+            lines.append(f"- Found **{len(cos)}** upcoming checkout(s).")
+            for co in cos[:5]:
+                lines.append(
+                    f"  - **{co.get('employee_name', 'Employee')}** — {co.get('building_name', '')} "
+                    f"Rm {co.get('room_number', '—')} (Checkout: {co.get('check_out_date', '—')})"
+                )
+        elif tool == "get_hiring_plans":
+            plans = result.get("hiring_plans", [])
+            lines.append(f"- Found **{len(plans)}** active/approved hiring plan(s).")
+        elif tool == "detect_billing_anomalies":
+            cnt = result.get("count", 0)
+            lines.append(f"- Detected **{cnt}** billing anomaly(ies) (zero base rent charges) for this period.")
         elif tool == "classify_complaint":
             lines.append(
                 f"- Complaint classified as **{result.get('category')}** "

@@ -12,19 +12,43 @@
   </button>
 </div>
 
-<!-- Status tabs -->
-<div class="d-flex gap-2 mb-3 flex-wrap">
-  {% for s in [''] + STATUSES %}
-  <a href="{{ url_for('billing.billing_list', status=s, year=year_filter, month=month_filter) }}"
-     class="btn btn-sm {% if status_filter == s %}btn-primary{% else %}btn-outline-secondary{% endif %}">
-    {{ 'All' if not s else s|capitalize }}
-  </a>
-  {% endfor %}
+<!-- Status tabs & View switcher -->
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+  <ul class="nav nav-pills nav-sm gap-1" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active btn-sm py-1 px-3" data-bs-toggle="pill" data-bs-target="#tab-statements" type="button">
+        <i class="bi bi-file-earmark-text me-1"></i>Monthly Statements <span class="badge bg-light text-dark ms-1">{{ meta.total }}</span>
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link btn-sm py-1 px-3" data-bs-toggle="pill" data-bs-target="#tab-charges" type="button">
+        <i class="bi bi-cash-coin me-1"></i>Rent &amp; Deduction Charges <span class="badge bg-light text-dark ms-1">{{ charge_meta.total if charge_meta else charges|length }}</span>
+      </button>
+    </li>
+    {% if current_user.role == 'admin' %}
+    <li class="nav-item" role="presentation">
+      <button class="nav-link btn-sm py-1 px-3" data-bs-toggle="pill" data-bs-target="#tab-rent-rules" type="button">
+        <i class="bi bi-sliders me-1"></i>Rent Rules <span class="badge bg-light text-dark ms-1">{{ rent_configs|length }}</span>
+      </button>
+    </li>
+    {% endif %}
+  </ul>
 </div>
 
-<div id="bill-err" class="d-none alert alert-danger small mb-3"></div>
+<div class="tab-content">
+  <div class="tab-pane fade show active" id="tab-statements">
+    <div class="d-flex gap-2 mb-3 flex-wrap">
+      {% for s in [''] + STATUSES %}
+      <a href="{{ url_for('billing.billing_list', status=s, year=year_filter, month=month_filter) }}"
+         class="btn btn-sm {% if status_filter == s %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+        {{ 'All' if not s else s|capitalize }}
+      </a>
+      {% endfor %}
+    </div>
 
-<div class="dw-card p-0 overflow-hidden">
+    <div id="bill-err" class="d-none alert alert-danger small mb-3"></div>
+
+    <div class="dw-card p-0 overflow-hidden">
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead class="table-light">
@@ -85,7 +109,210 @@
     </nav>
   </div>
   {% endif %}
+    </div>
+  </div><!-- /tab-statements -->
+
+  <!-- TAB 2: Monthly Charges & Deductions -->
+  <div class="tab-pane fade" id="tab-charges">
+    <div class="dw-card p-0 overflow-hidden">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th class="small ps-3">Employee</th>
+              <th class="small">Period</th>
+              <th class="small">Prorated Rent</th>
+              <th class="small">Extra Charges</th>
+              <th class="small">Deductions</th>
+              <th class="small">Total</th>
+              <th class="small">Notes</th>
+              <th class="small">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in charges or [] %}
+            <tr>
+              <td class="ps-3 small fw-semibold">
+                {{ c.employee_name or '—' }}
+                <div class="text-muted" style="font-size:.72rem">{{ c.employee_code or '' }}</div>
+              </td>
+              <td class="small text-nowrap">{{ c.billing_year }}-{{ '%02d'|format(c.billing_month) }}</td>
+              <td class="small">{{ c.base_rent }}</td>
+              <td class="small {% if c.additional_charges|float > 0 %}text-warning fw-semibold{% endif %}">{{ c.additional_charges }}</td>
+              <td class="small {% if c.deductions|float > 0 %}text-success fw-semibold{% endif %}">{{ c.deductions }}</td>
+              <td class="small fw-bold">{{ c.total_amount }}</td>
+              <td class="small text-muted">{{ c.notes or '—' }}</td>
+              <td class="text-nowrap">
+                <button type="button" class="btn btn-sm btn-outline-primary btn-adjust-charge me-1"
+                        data-id="{{ c.id }}" data-name="{{ c.employee_name or '' }}"
+                        data-period="{{ c.billing_year }}-{{ '%02d'|format(c.billing_month) }}">
+                  <i class="bi bi-sliders me-1"></i>Adjust
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-success btn-quick-stmt"
+                        data-emp="{{ c.employee_id }}" data-year="{{ c.billing_year }}" data-month="{{ c.billing_month }}">
+                  <i class="bi bi-file-earmark-plus me-1"></i>Statement
+                </button>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="text-center text-muted py-5">
+              No monthly charges generated yet. Click <strong>Generate</strong> above to calculate prorated rent.
+            </td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div><!-- /tab-charges -->
+
+  {% if current_user.role == 'admin' %}
+  <!-- TAB 3: Rent Rules -->
+  <div class="tab-pane fade" id="tab-rent-rules">
+    <div class="d-flex justify-content-end mb-2">
+      <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#rentRuleModal">
+        <i class="bi bi-plus-circle me-1"></i>Add Rent Rule
+      </button>
+    </div>
+    <div class="dw-card p-0 overflow-hidden">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th class="small ps-3">Room Type</th>
+              <th class="small">Monthly Rate</th>
+              <th class="small">Basis</th>
+              <th class="small">Effective From</th>
+              <th class="small">Description</th>
+              <th class="small">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rc in rent_configs %}
+            <tr>
+              <td class="ps-3 small text-capitalize fw-semibold">{{ rc.room_type or 'All' }}</td>
+              <td class="small fw-bold">{{ rc.monthly_rate }}</td>
+              <td class="small text-muted">{{ rc.calculation_basis|replace('_',' ') }}</td>
+              <td class="small text-nowrap">{{ rc.effective_from }}</td>
+              <td class="small text-muted">{{ rc.description or '—' }}</td>
+              <td><span class="badge {% if rc.is_active %}bg-success-subtle text-success{% else %}bg-secondary-subtle text-secondary{% endif %}">{{ 'Active' if rc.is_active else 'Inactive' }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center text-muted py-4">No custom rent rules configured (Room monthly rent is used as fallback).</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div><!-- /tab-rent-rules -->
+  {% endif %}
+</div><!-- /tab-content -->
+
+<!-- Adjust Charge / Add Deduction Modal -->
+<div class="modal fade" id="adjustModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold"><i class="bi bi-sliders text-primary me-2"></i>Add Charge or Deduction</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body pt-0">
+        <div id="adj-err" class="alert alert-danger d-none small mb-2"></div>
+        <div class="small text-muted mb-2" id="adj-target-lbl"></div>
+        <input type="hidden" id="adj-charge-id">
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Adjustment Type *</label>
+            <select id="adj-type" class="form-select form-select-sm">
+              <option value="charge">Additional Charge (+)</option>
+              <option value="deduction">Salary / Subsidy Deduction (-)</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Amount *</label>
+            <input id="adj-amount" type="number" step="0.01" min="0.01" class="form-control form-control-sm" placeholder="e.g. 50.00">
+          </div>
+        </div>
+        <div class="mb-2" id="adj-ctype-wrap">
+          <label class="form-label small fw-semibold">Charge Category</label>
+          <select id="adj-ctype" class="form-select form-select-sm">
+            {% for ct in CHARGE_TYPES %}
+            <option value="{{ ct }}">{{ ct|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-2 d-none" id="adj-dtype-wrap">
+          <label class="form-label small fw-semibold">Deduction Category</label>
+          <select id="adj-dtype" class="form-select form-select-sm">
+            {% for dt in DEDUCTION_TYPES %}
+            <option value="{{ dt }}">{{ dt|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Notes / Reason</label>
+          <input id="adj-notes" class="form-control form-control-sm" placeholder="e.g. Electricity surcharge or company subsidy">
+        </div>
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btn-save-adj">Save Adjustment</button>
+      </div>
+    </div>
+  </div>
 </div>
+
+{% if current_user.role == 'admin' %}
+<!-- Add Rent Rule Modal -->
+<div class="modal fade" id="rentRuleModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold"><i class="bi bi-sliders text-primary me-2"></i>Add Rent Configuration</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body pt-0">
+        <div id="rc-err" class="alert alert-danger d-none small mb-2"></div>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Room Type</label>
+            <select id="rc-room-type" class="form-select form-select-sm">
+              <option value="single">Single</option>
+              <option value="double">Double</option>
+              <option value="triple">Triple</option>
+              <option value="dormitory">Dormitory</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Monthly Rate *</label>
+            <input id="rc-rate" type="number" step="0.01" min="0" class="form-control form-control-sm" placeholder="e.g. 600">
+          </div>
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Building (optional)</label>
+            <select id="rc-bldg" class="form-select form-select-sm">
+              <option value="">All Buildings</option>
+              {% for b in buildings or [] %}
+              <option value="{{ b.id }}">{{ b.building_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Effective From *</label>
+            <input id="rc-eff" type="date" class="form-control form-control-sm">
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-semibold">Description</label>
+            <input id="rc-desc" class="form-control form-control-sm" placeholder="e.g. Standard monthly accommodation deduction rate">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btn-save-rc">Save Rule</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
 
 <!-- Generate modal -->
 <div class="modal fade" id="generateModal" tabindex="-1">
@@ -295,6 +522,99 @@ document.getElementById("btn-gen-stmt").addEventListener("click", async () => {
     btn.disabled = false;
     btn.innerHTML = '<i class="bi bi-file-text me-1"></i>Generate Statement';
   }
+});
+
+// Adjust charge / add deduction modal
+document.getElementById("adj-type")?.addEventListener("change", (e) => {
+  const isDed = e.target.value === "deduction";
+  document.getElementById("adj-ctype-wrap").classList.toggle("d-none", isDed);
+  document.getElementById("adj-dtype-wrap").classList.toggle("d-none", !isDed);
+});
+
+document.querySelectorAll(".btn-adjust-charge").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const m = document.getElementById("adjustModal");
+    if (m.parentElement !== document.body) document.body.appendChild(m);
+    document.getElementById("adj-charge-id").value = btn.dataset.id;
+    document.getElementById("adj-target-lbl").textContent = `${btn.dataset.name} · ${btn.dataset.period}`;
+    document.getElementById("adj-amount").value = "";
+    document.getElementById("adj-notes").value = "";
+    document.getElementById("adj-err").classList.add("d-none");
+    bootstrap.Modal.getOrCreateInstance(m).show();
+  });
+});
+
+document.getElementById("btn-save-adj")?.addEventListener("click", async () => {
+  const id = document.getElementById("adj-charge-id").value;
+  const type = document.getElementById("adj-type").value;
+  const amount = document.getElementById("adj-amount").value;
+  const notes = document.getElementById("adj-notes").value.trim();
+  const err = document.getElementById("adj-err");
+  err.classList.add("d-none");
+  if (!amount || parseFloat(amount) <= 0) {
+    err.textContent = "Enter a positive amount.";
+    err.classList.remove("d-none");
+    return;
+  }
+  const r = await fetch(`/api/billing/charges/${id}/adjust`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      type,
+      amount: parseFloat(amount),
+      charge_type: document.getElementById("adj-ctype").value,
+      deduction_type: document.getElementById("adj-dtype").value,
+      notes,
+    }),
+  });
+  const data = await r.json();
+  if (!r.ok) {
+    err.textContent = data.error || "Failed to adjust charge.";
+    err.classList.remove("d-none");
+    return;
+  }
+  bootstrap.Modal.getInstance(document.getElementById("adjustModal"))?.hide();
+  DWToast.success("Monthly charge updated.");
+  setTimeout(() => window.location.reload(), 650);
+});
+
+document.querySelectorAll(".btn-quick-stmt").forEach(btn => {
+  btn.addEventListener("click", async () => {
+    const r = await fetch("/api/billing/statements/generate", {
+      method: "POST",
+      body: JSON.stringify({
+        employee_id: parseInt(btn.dataset.emp, 10),
+        year: parseInt(btn.dataset.year, 10),
+        month: parseInt(btn.dataset.month, 10),
+      }),
+    });
+    const data = await r.json();
+    if (r.ok) window.location.href = `/billing/${data.id}`;
+    else DWToast.error(data.error || "Failed to generate statement.");
+  });
+});
+
+document.getElementById("btn-save-rc")?.addEventListener("click", async () => {
+  const err = document.getElementById("rc-err");
+  err.classList.add("d-none");
+  const rate = document.getElementById("rc-rate").value;
+  const eff = document.getElementById("rc-eff").value || new Date().toISOString().split("T")[0];
+  if (!rate) { err.textContent = "Monthly rate is required."; err.classList.remove("d-none"); return; }
+  const bldg = document.getElementById("rc-bldg").value;
+  const r = await fetch("/api/billing/rent-configs", {
+    method: "POST",
+    body: JSON.stringify({
+      room_type: document.getElementById("rc-room-type").value,
+      monthly_rate: parseFloat(rate),
+      building_id: bldg ? parseInt(bldg, 10) : null,
+      effective_from: eff,
+      description: document.getElementById("rc-desc").value.trim() || null,
+    }),
+  });
+  const data = await r.json();
+  if (!r.ok) { err.textContent = data.error || "Failed to save rule."; err.classList.remove("d-none"); return; }
+  bootstrap.Modal.getInstance(document.getElementById("rentRuleModal"))?.hide();
+  DWToast.success("Rent rule added.");
+  setTimeout(() => window.location.reload(), 650);
 });
 </script>
 {% endblock %}

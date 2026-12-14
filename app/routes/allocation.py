@@ -129,6 +129,11 @@ def search_beds():
     min_rent = Decimal(min_rent_raw) if min_rent_raw else None
 
     page, per_page = _pages()
+    from flask_login import current_user as _cu
+    gender_elig = _p("gender_eligibility")
+    if _cu.role == "resident" and _cu.employee and _cu.employee.gender:
+        # Enforce resident gender eligibility on resident self-service searches
+        gender_elig = _cu.employee.gender
 
     try:
         results, meta = ssvc.search_vacant_beds(
@@ -136,7 +141,7 @@ def search_beds():
             check_out=check_out,
             building_id=_p("building_id", type_=int),
             room_type=_p("room_type"),
-            gender_eligibility=_p("gender_eligibility"),
+            gender_eligibility=gender_elig,
             amenities=amenities,
             max_rent=max_rent,
             min_rent=min_rent,
@@ -157,10 +162,15 @@ def search_beds():
 def search_beds_page():
     from app.services.inventory_service import list_buildings
     from flask_login import current_user
+    from utils.auth import get_assigned_building_ids
     # Residents get their own request-based view; managers get the allocate view
     if current_user.role == "resident":
-        return render_template("resident/find_bed.html")
-    buildings, _ = list_buildings(page=1, per_page=100, is_active=True)
+        buildings, _ = list_buildings(page=1, per_page=100, is_active=True)
+        return render_template("resident/find_bed.html", buildings=buildings)
+    buildings, _ = list_buildings(
+        page=1, per_page=100, is_active=True,
+        building_ids=get_assigned_building_ids(current_user),
+    )
     return render_template("shared/bed_search.html", buildings=buildings)
 
 
@@ -220,22 +230,88 @@ def api_get_allocation(allocation_id: int):
 @allocation_bp.post("/api/allocations/<int:allocation_id>/checkin")
 @manager_required
 def api_checkin(allocation_id: int):
+    from datetime import datetime, timezone
+    body = request.get_json(silent=True) or {}
+    actual_dt = None
     try:
-        alloc = asvc.confirm_checkin(allocation_id, current_user.id)
-        log_audit("check_in", "Allocation", allocation_id, f"Check-in confirmed.")
+        raw_dt = body.get("actual_check_in") or body.get("check_in_date")
+        if raw_dt:
+            if len(str(raw_dt)) == 10:
+                d = date.fromisoformat(str(raw_dt))
+                actual_dt = (
+                    datetime.now(timezone.utc)
+                    if d == date.today()
+                    else datetime.combine(d, datetime.min.time(), tzinfo=timezone.utc)
+                )
+            else:
+                actual_dt = datetime.fromisoformat(str(raw_dt))
+                if actual_dt.tzinfo is None:
+                    actual_dt = actual_dt.replace(tzinfo=timezone.utc)
+
+        alloc = asvc.confirm_checkin(allocation_id, current_user.id, actual_date=actual_dt)
+
+        handover_date = date.fromisoformat(str(raw_dt)[:10]) if raw_dt else date.today()
+        for item in body.get("handover_items") or []:
+            name = (item.get("item_name") or "").strip()
+            if not name:
+                continue
+            asvc.add_handover_item(
+                allocation_id=allocation_id,
+                item_name=name,
+                quantity=int(item.get("quantity", 1)),
+                condition=item.get("condition", "good"),
+                handover_date=handover_date,
+                notes=item.get("notes"),
+                employee_id=alloc["employee_id"],
+                acknowledged=bool(item.get("acknowledged", False)),
+            )
+
+        log_audit("check_in", "Allocation", allocation_id, "Check-in confirmed.")
         return _ok(alloc)
-    except ValueError as e:
+    except (ValueError, KeyError, TypeError) as e:
         return _err(str(e), 400)
 
 
 @allocation_bp.post("/api/allocations/<int:allocation_id>/checkout")
 @manager_required
 def api_checkout(allocation_id: int):
+    from datetime import datetime, timezone
+    from app.extensions import db
+    from app.models.allocation import Allocation
+    body = request.get_json(silent=True) or {}
+    actual_dt = None
     try:
-        alloc = asvc.confirm_checkout(allocation_id, current_user.id)
-        log_audit("check_out", "Allocation", allocation_id, f"Check-out confirmed.")
+        raw_dt = body.get("actual_check_out") or body.get("check_out_date")
+        if raw_dt:
+            if len(str(raw_dt)) == 10:
+                d = date.fromisoformat(str(raw_dt))
+                existing = db.session.get(Allocation, allocation_id)
+                if existing and existing.actual_check_in and d == existing.actual_check_in.date():
+                    actual_dt = max(datetime.now(timezone.utc), existing.actual_check_in)
+                else:
+                    actual_dt = datetime.combine(d, datetime.min.time(), tzinfo=timezone.utc)
+            else:
+                actual_dt = datetime.fromisoformat(str(raw_dt))
+                if actual_dt.tzinfo is None:
+                    actual_dt = actual_dt.replace(tzinfo=timezone.utc)
+
+        alloc = asvc.confirm_checkout(allocation_id, current_user.id, actual_date=actual_dt)
+
+        return_date = date.fromisoformat(str(raw_dt)[:10]) if raw_dt else date.today()
+        for ret in body.get("returns") or []:
+            hid = ret.get("handover_id")
+            if not hid:
+                continue
+            asvc.record_return(
+                handover_id=int(hid),
+                condition_at_return=ret.get("condition_at_return", "good"),
+                return_date=return_date,
+                return_notes=ret.get("return_notes"),
+            )
+
+        log_audit("check_out", "Allocation", allocation_id, "Check-out confirmed.")
         return _ok(alloc)
-    except ValueError as e:
+    except (ValueError, KeyError, TypeError) as e:
         return _err(str(e), 400)
 
 
@@ -347,12 +423,20 @@ def api_get_request(request_id: int):
 def api_approve_request(request_id: int):
     body = _j()
     try:
-        ci = date.fromisoformat(body["check_in_date"])
-        co = date.fromisoformat(body["check_out_date"]) if body.get("check_out_date") else None
+        req_existing = asvc.get_request(request_id)
+        bed_raw = body.get("bed_id") or req_existing.get("requested_bed_id")
+        if not bed_raw:
+            return _err("bed_id is required.", 400)
+        ci_raw = body.get("check_in_date") or req_existing.get("requested_check_in")
+        if not ci_raw:
+            return _err("check_in_date is required.", 400)
+        co_raw = body.get("check_out_date") if "check_out_date" in body else req_existing.get("requested_check_out")
+        ci = date.fromisoformat(str(ci_raw))
+        co = date.fromisoformat(str(co_raw)) if co_raw else None
         result = asvc.approve_request(
             request_id=request_id,
             manager_id=current_user.id,
-            bed_id=int(body["bed_id"]),
+            bed_id=int(bed_raw),
             check_in_date=ci,
             check_out_date=co,
         )

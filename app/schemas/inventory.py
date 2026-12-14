@@ -29,6 +29,11 @@ BED_STATUS_VALUES    = ("available", "occupied", "under_maintenance", "reserved"
 
 class BuildingCreate(BaseModel):
     building_name: str  = Field(..., min_length=2, max_length=120)
+    building_code: Optional[str] = Field(None, max_length=40)
+    building_type: Optional[str] = Field(None, max_length=30)
+    total_floors:  Optional[int] = Field(None, ge=1, le=200)
+    capacity:      Optional[int] = Field(None, ge=1, le=50000)
+    amenities:     Optional[str] = None
     address:       Optional[str] = Field(None, max_length=300)
     worksite:      Optional[str] = Field(None, max_length=150)
     gender_policy: str           = Field("mixed")
@@ -45,6 +50,11 @@ class BuildingCreate(BaseModel):
 
 class BuildingUpdate(BaseModel):
     building_name: Optional[str] = Field(None, min_length=2, max_length=120)
+    building_code: Optional[str] = Field(None, max_length=40)
+    building_type: Optional[str] = Field(None, max_length=30)
+    total_floors:  Optional[int] = Field(None, ge=1, le=200)
+    capacity:      Optional[int] = Field(None, ge=1, le=50000)
+    amenities:     Optional[str] = None
     address:       Optional[str] = Field(None, max_length=300)
     worksite:      Optional[str] = Field(None, max_length=150)
     gender_policy: Optional[str] = None

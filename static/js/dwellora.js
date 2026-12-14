@@ -145,7 +145,7 @@ window.DWAllocModal = (function () {
             <div class="alert alert-primary py-2 small mb-3" id="dw-am-bed-label"></div>
             <input type="hidden" id="dw-am-bed-id">
 
-            <div class="mb-3">
+            <div class="mb-3 position-relative">
               <label class="form-label small fw-semibold required-star">Select Employee</label>
               <div class="text-muted" style="font-size:.74rem;margin-bottom:.4rem">
                 Only employees without an active allocation are shown.
@@ -153,9 +153,9 @@ window.DWAllocModal = (function () {
               <input type="text" id="dw-am-emp-search" class="form-control form-control-sm"
                      placeholder="Search by name, code or department..." autocomplete="off">
               <div id="dw-am-emp-dd"
-                   style="position:absolute;z-index:9999;background:#fff;border:1px solid #e2e8f0;
+                   style="position:absolute;left:0;right:0;z-index:1060;background:#fff;border:1px solid #e2e8f0;
                           border-radius:.5rem;box-shadow:0 8px 20px rgba(0,0,0,.1);
-                          max-height:200px;overflow-y:auto;width:calc(100% - 3rem)"
+                          max-height:200px;overflow-y:auto"
                    class="d-none mt-1"></div>
               <input type="hidden" id="dw-am-emp-id">
               <div id="dw-am-emp-chosen" class="mt-1 d-none">
@@ -188,38 +188,75 @@ window.DWAllocModal = (function () {
     document.body.appendChild(div);
 
     let _empTimer;
-    document.getElementById('dw-am-emp-search').addEventListener('input', e => {
+    async function _loadEmployees(q) {
+      const dd = document.getElementById('dw-am-emp-dd');
+      const ci = document.getElementById('dw-am-checkin')?.value || '';
+      const co = document.getElementById('dw-am-checkout')?.value || '';
+      const qs = new URLSearchParams({ search: q, per_page: '10' });
+      if (ci) qs.set('check_in', ci);
+      if (co) qs.set('check_out', co);
+      try {
+        const r = await fetch(`/api/employees/unallocated?${qs}`);
+        const data = await r.json();
+        if (!r.ok) {
+          dd.innerHTML = `<div class="p-3 text-danger small text-center">${DWUtil.esc(data.error || 'Failed to load employees')}</div>`;
+          dd.classList.remove('d-none');
+          return;
+        }
+        const emps = data.employees || [];
+        if (!emps.length) {
+          dd.innerHTML = `<div class="p-3 text-muted small text-center">
+            <i class="bi bi-info-circle me-1"></i>No unallocated employees found${q ? ` for "${DWUtil.esc(q)}"` : ''}
+          </div>`;
+        } else {
+          dd.innerHTML = emps.map(emp => {
+            const lbl = `${emp.full_name} (${emp.employee_code})`;
+            return `
+            <div class="p-2 hover-bg dw-emp-opt" style="cursor:pointer;border-bottom:1px solid #f1f5f9"
+                 data-emp-id="${emp.id}" data-emp-label="${DWUtil.esc(lbl).replace(/"/g, '&quot;')}">
+              <div class="small fw-semibold">${DWUtil.esc(emp.full_name)}</div>
+              <div style="font-size:.73rem;color:#64748b">
+                ${DWUtil.esc(emp.employee_code)}${emp.department ? ' &bull; ' + DWUtil.esc(emp.department) : ''}
+              </div>
+            </div>`;
+          }).join('');
+          dd.querySelectorAll('.dw-emp-opt').forEach(opt => {
+            opt.addEventListener('mousedown', ev => {
+              ev.preventDefault();
+              DWAllocModal._pick(opt.dataset.empId, opt.dataset.empLabel);
+            });
+          });
+        }
+        dd.classList.remove('d-none');
+      } catch (err) {
+        dd.innerHTML = `<div class="p-3 text-danger small text-center">Network error loading employees.</div>`;
+        dd.classList.remove('d-none');
+      }
+    }
+
+    const searchInput = document.getElementById('dw-am-emp-search');
+    searchInput.addEventListener('focus', () => {
+      if (!document.getElementById('dw-am-emp-id').value) {
+        _loadEmployees(searchInput.value.trim());
+      }
+    });
+    searchInput.addEventListener('input', e => {
       clearTimeout(_empTimer);
       const q = e.target.value.trim();
       document.getElementById('dw-am-emp-id').value = '';
       document.getElementById('dw-am-emp-chosen').classList.add('d-none');
-      const dd = document.getElementById('dw-am-emp-dd');
-      if (q.length < 1) { dd.classList.add('d-none'); return; }
-      _empTimer = setTimeout(async () => {
-        // Search UNALLOCATED employees only
-        const r = await fetch(`/api/employees/unallocated?search=${encodeURIComponent(q)}&per_page=10`);
-        const data = await r.json();
-        const emps = data.employees || [];
-        if (!emps.length) {
-          dd.innerHTML = `<div class="p-3 text-muted small text-center">
-            <i class="bi bi-info-circle me-1"></i>No unallocated employees found for "${q}"
-          </div>`;
-        } else {
-          dd.innerHTML = emps.map(emp => `
-            <div class="p-2 hover-bg" style="cursor:pointer;border-bottom:1px solid #f1f5f9"
-                 onmousedown="DWAllocModal._pick(${emp.id},'${(emp.full_name+' ('+emp.employee_code+')').replace(/'/g,"\\'")}')">
-              <div class="small fw-semibold">${emp.full_name}</div>
-              <div style="font-size:.73rem;color:#64748b">
-                ${emp.employee_code}${emp.department ? ' &bull; ' + emp.department : ''}
-              </div>
-            </div>`).join('');
-        }
-        dd.classList.remove('d-none');
-      }, 250);
+      _empTimer = setTimeout(() => _loadEmployees(q), 220);
     });
 
-    document.getElementById('dw-am-emp-search').addEventListener('blur', () => {
+    searchInput.addEventListener('blur', () => {
       setTimeout(() => document.getElementById('dw-am-emp-dd').classList.add('d-none'), 200);
+    });
+    ['dw-am-checkin', 'dw-am-checkout'].forEach(id => {
+      document.getElementById(id)?.addEventListener('change', () => {
+        if (!document.getElementById('dw-am-emp-id').value) {
+          _loadEmployees(searchInput.value.trim());
+        }
+      });
     });
 
     document.getElementById('dw-am-confirm').addEventListener('click', async () => {
@@ -262,9 +299,10 @@ window.DWAllocModal = (function () {
           DWSounds.success();
           DWToast.success(`Allocation #${data.id} created for ${document.getElementById('dw-am-emp-name').textContent}`);
           setTimeout(() => {
+            bootstrap.Modal.getInstance(document.getElementById('dw-alloc-modal'))?.hide();
             if (typeof _onSuccess === 'function') _onSuccess(data);
             else window.location.href = '/allocations/' + data.id;
-          }, 1200);
+          }, 1000);
         } else {
           errBox.innerHTML = `<i class="bi bi-exclamation-octagon me-1"></i>${data.error || 'Failed to create allocation.'}`;
           errBox.classList.remove('d-none');
@@ -297,7 +335,7 @@ window.DWAllocModal = (function () {
       document.getElementById('dw-am-success').classList.add('d-none');
       document.getElementById('dw-am-checkin').value = checkin || new Date().toISOString().split('T')[0];
       document.getElementById('dw-am-checkout').value = checkout || '';
-      new bootstrap.Modal(document.getElementById('dw-alloc-modal')).show();
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('dw-alloc-modal')).show();
     },
     _pick(id, name) {
       document.getElementById('dw-am-emp-id').value = id;
@@ -390,27 +428,39 @@ window.DWAISuggest = {
           top_n: 3,
         }),
       });
+      if (!r.ok) return;
       const data = await r.json();
       const recs = data.recommendations || [];
-      if (!recs.length || !targetContainer) return;
+      const container = targetContainer ? document.getElementById(targetContainer) : null;
+      if (!recs.length || !container) return;
 
       const html = `
         <div class="mt-2 p-2 rounded" style="background:#eff6ff;border:1px solid #bfdbfe">
           <div class="small fw-semibold text-primary mb-1">
             <i class="bi bi-stars me-1"></i>AI Recommendations
           </div>
-          ${recs.slice(0,3).map(rec => `
-            <div class="d-flex justify-content-between align-items-center py-1 border-bottom hover-bg"
+          ${recs.slice(0,3).map(rec => {
+            const lbl = `Bed ${rec.bed_number}, Room ${rec.room_number}, ${rec.building_name}`;
+            return `
+            <div class="d-flex justify-content-between align-items-center py-1 border-bottom hover-bg dw-ai-rec"
                  style="cursor:pointer;font-size:.78rem"
-                 onmousedown="DWAISuggest._selectRec('${rec.bed_id}','Bed ${rec.bed_number}, Room ${rec.room_number}, ${rec.building_name}')">
+                 data-bed-id="${rec.bed_id}"
+                 data-label="${DWUtil.esc(lbl).replace(/"/g, '&quot;')}">
               <span>
-                <strong>Bed ${rec.bed_number}</strong> — ${rec.room_number}, ${rec.building_name}
+                <strong>Bed ${DWUtil.esc(rec.bed_number)}</strong> — ${DWUtil.esc(rec.room_number)}, ${DWUtil.esc(rec.building_name)}
                 <span class="badge bg-primary-subtle text-primary ms-1" style="font-size:.6rem">Score ${rec.score}</span>
               </span>
-              <span class="text-muted">${rec.monthly_rent}/mo</span>
-            </div>`).join('')}
+              <span class="text-muted">${DWUtil.esc(rec.monthly_rent)}/mo</span>
+            </div>`;
+          }).join('')}
         </div>`;
-      document.getElementById(targetContainer).innerHTML = html;
+      container.innerHTML = html;
+      container.querySelectorAll('.dw-ai-rec').forEach(row => {
+        row.addEventListener('mousedown', ev => {
+          ev.preventDefault();
+          DWAISuggest._selectRec(parseInt(row.dataset.bedId, 10), row.dataset.label);
+        });
+      });
     } catch (e) { /* silent */ }
   },
 
@@ -447,3 +497,519 @@ window.DWUtil = {
     }
   },
 };
+
+/* Global mobile sidebar toggles (always available even if extra_js is overridden) */
+window.toggleManagerSidebar = function () {
+  document.getElementById('managerSidebar')?.classList.toggle('dw-sidebar-open');
+};
+window.toggleResidentSidebar = function () {
+  document.getElementById('residentSidebar')?.classList.toggle('dw-sidebar-open');
+};
+window.toggleSidebar = function () {
+  document.getElementById('adminSidebar')?.classList.toggle('dw-sidebar-open');
+};
+
+/* =========================================================
+   8. VOICE DICTATION HELPER (Web Speech API)
+   Attaches push-to-talk / toggle dictation to any textarea.
+   ========================================================= */
+window.DWVoiceInput = (function () {
+  function getCtor() {
+    return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  }
+
+  function attach(opts) {
+    const btn = document.getElementById(opts.buttonId);
+    const target = document.getElementById(opts.targetId);
+    const statusEl = opts.statusId ? document.getElementById(opts.statusId) : null;
+    const langEl = opts.langSelectId ? document.getElementById(opts.langSelectId) : null;
+    if (!btn || !target) return null;
+
+    const SpeechRec = getCtor();
+    let recognition = null;
+    let listening = false;
+    let baseText = '';
+    let finalText = '';
+
+    const defaultLabel = btn.innerHTML;
+
+    function setStatus(msg, isActive) {
+      if (!statusEl) return;
+      statusEl.textContent = msg || '';
+      statusEl.classList.toggle('is-listening', Boolean(isActive));
+      statusEl.classList.toggle('d-none', !msg);
+    }
+
+    function stop() {
+      if (recognition && listening) {
+        try { recognition.stop(); } catch (_) { /* ignore */ }
+      }
+      listening = false;
+      btn.classList.remove('is-listening');
+      btn.innerHTML = defaultLabel;
+      btn.setAttribute('aria-pressed', 'false');
+    }
+
+    if (!SpeechRec) {
+      btn.title = 'Voice dictation requires Chrome, Edge, or Safari';
+      btn.addEventListener('click', () => {
+        setStatus('Voice input is not supported in this browser. Please use Chrome, Edge, or Safari, or type your request.', false);
+        if (window.DWToast) DWToast.warning('Voice dictation requires Chrome, Edge, or Safari.');
+      });
+      return { stop, isSupported: () => false };
+    }
+
+    btn.addEventListener('click', () => {
+      if (listening) {
+        stop();
+        return;
+      }
+
+      recognition = new SpeechRec();
+      recognition.lang = (langEl && langEl.value) ? langEl.value : (opts.lang || 'en-US');
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      baseText = target.value.trimEnd();
+      finalText = '';
+      listening = true;
+
+      btn.classList.add('is-listening');
+      btn.innerHTML = '<i class="bi bi-stop-circle-fill"></i><span>Stop Listening</span>';
+      btn.setAttribute('aria-pressed', 'true');
+      setStatus('Listening... speak clearly into your microphone.', true);
+      if (window.DWSounds) DWSounds.notify();
+
+      recognition.onresult = (event) => {
+        let interim = '';
+        finalText = '';
+        for (let i = 0; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalText += transcript + ' ';
+          } else {
+            interim += transcript;
+          }
+        }
+        const combined = [baseText, (finalText + interim).trim()].filter(Boolean).join(baseText ? ' ' : '');
+        target.value = combined;
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+        if (interim) {
+          setStatus(`Hearing: "${interim.trim()}"`, true);
+        } else if (finalText) {
+          setStatus('Voice captured — continue speaking or click Stop Listening.', true);
+        }
+      };
+
+      recognition.onerror = (event) => {
+        let msg = 'Voice input stopped.';
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          msg = 'Microphone permission was denied. Please allow mic access in your browser.';
+        } else if (event.error === 'audio-capture') {
+          msg = 'No microphone detected. Check your audio input device.';
+        } else if (event.error === 'no-speech') {
+          msg = 'No speech detected. Click Voice Input and try again.';
+        } else if (event.error === 'network') {
+          msg = 'Speech service unavailable (network error).';
+        }
+        stop();
+        setStatus(msg, false);
+        if (window.DWToast && event.error !== 'aborted') DWToast.warning(msg);
+      };
+
+      recognition.onend = () => {
+        const currentVal = (target.value || '').trim();
+        const hadText = Boolean(finalText.trim()) || (Boolean(currentVal) && currentVal !== baseText.trim());
+        stop();
+        if (hadText) {
+          setStatus('Voice transcript added. You can edit it before submitting.', false);
+          if (typeof opts.onTranscriptEnd === 'function') {
+            opts.onTranscriptEnd(target.value);
+          }
+        } else if (statusEl && statusEl.classList.contains('is-listening')) {
+          setStatus('', false);
+        }
+      };
+
+      try {
+        recognition.start();
+      } catch (err) {
+        stop();
+        setStatus('Could not start microphone. Please try again.', false);
+      }
+    });
+
+    return { stop, isSupported: () => true };
+  }
+
+  function speak(text, onDone) {
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      if (typeof onDone === 'function') onDone();
+    };
+    try {
+      if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') {
+        done();
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.rate = 1.04;
+      utter.lang = 'en-US';
+      const timer = setTimeout(done, 6500);
+      utter.onend = () => { clearTimeout(timer); done(); };
+      utter.onerror = () => { clearTimeout(timer); done(); };
+      window.speechSynthesis.speak(utter);
+    } catch (_) {
+      done();
+    }
+  }
+
+  function listenOnce(opts) {
+    const SpeechRec = getCtor();
+    if (!SpeechRec) {
+      if (typeof opts.onError === 'function') opts.onError('unsupported');
+      return { stop: () => {}, isSupported: () => false };
+    }
+    const langEl = opts.langSelectId ? document.getElementById(opts.langSelectId) : null;
+    const rec = new SpeechRec();
+    rec.lang = (langEl && langEl.value) ? langEl.value : (opts.lang || 'en-US');
+    rec.continuous = false;
+    rec.interimResults = false;
+    let active = true;
+    let gotResult = false;
+
+    rec.onresult = (event) => {
+      const t = event.results?.[0]?.[0]?.transcript || '';
+      gotResult = true;
+      active = false;
+      if (typeof opts.onTranscript === 'function') opts.onTranscript(t);
+    };
+    rec.onerror = (event) => {
+      active = false;
+      if (typeof opts.onError === 'function') opts.onError(event.error || 'error');
+    };
+    rec.onend = () => {
+      active = false;
+      if (typeof opts.onEnd === 'function') opts.onEnd(gotResult);
+    };
+
+    try {
+      rec.start();
+    } catch (_) {
+      active = false;
+      if (typeof opts.onError === 'function') opts.onError('start-failed');
+    }
+
+    return {
+      isSupported: () => true,
+      stop() {
+        if (!active) return;
+        active = false;
+        try { rec.stop(); } catch (_) { /* ignore */ }
+      },
+    };
+  }
+
+  function parsePriority(text) {
+    const t = String(text || '').toLowerCase();
+    if (/\b(urgent|emergency|critical|asap|immediately|right now|4|four)\b/.test(t)) return 'urgent';
+    if (/\b(high|important|major|serious|severe|3|three)\b/.test(t)) return 'high';
+    if (/\b(low|minor|small|not urgent|whenever|1|one)\b/.test(t)) return 'low';
+    if (/\b(medium|normal|moderate|standard|regular|2|two)\b/.test(t)) return 'medium';
+    return null;
+  }
+
+  return { attach, speak, listenOnce, parsePriority, isSupported: () => Boolean(getCtor()) };
+})();
+
+
+/* =========================================================
+   9. GLOBAL ROLE-AWARE VOICE NAVIGATOR
+   Available everywhere inside Admin, Manager, and Resident
+   portals to jump directly to any allowed page by voice.
+   ========================================================= */
+window.DWVoiceNavigator = (function () {
+  const ROUTES = {
+    admin: [
+      { label: 'Admin Dashboard', url: '/admin/dashboard', keys: ['admin dashboard', 'dashboard', 'home', 'overview'] },
+      { label: 'Manager Dashboard', url: '/manager/dashboard', keys: ['manager dashboard', 'operations dashboard'] },
+      { label: 'System Analytics', url: '/admin/analytics', keys: ['system analytics', 'analytics', 'charts', 'reports'] },
+      { label: 'Occupancy Forecast', url: '/analytics/forecast', keys: ['occupancy forecast', 'forecast', 'projection', '3 month', 'hiring plan'] },
+      { label: 'Users & Roles', url: '/admin/users', keys: ['users and roles', 'users', 'roles', 'accounts', 'user list'] },
+      { label: 'Create User', url: '/admin/users/create', keys: ['create user', 'add user', 'new user', 'invite user'] },
+      { label: 'Employees', url: '/employees', keys: ['employees', 'employee list', 'residents list', 'staff'] },
+      { label: 'Bulk Import', url: '/admin/employees/import', keys: ['bulk import', 'excel', 'import residents', 'upload excel'] },
+      { label: 'Buildings & Rooms', url: '/admin/buildings', keys: ['buildings and rooms', 'buildings', 'rooms', 'floors', 'property'] },
+      { label: 'Space Explorer', url: '/explorer', keys: ['space explorer', 'explorer', 'floor explorer', 'bed map', 'occupancy map'] },
+      { label: 'Find Beds', url: '/beds/search', keys: ['find beds', 'find a bed', 'vacant beds', 'available beds', 'search beds'] },
+      { label: 'Allocations', url: '/allocations', keys: ['allocations', 'allocation list', 'check in', 'check out', 'handover', 'transfer'] },
+      { label: 'Allocation Requests', url: '/allocation-requests', keys: ['allocation requests', 'requests', 'pending requests', 'approve request'] },
+      { label: 'Maintenance', url: '/maintenance', keys: ['maintenance', 'repairs', 'tickets', 'technician'] },
+      { label: 'Billing', url: '/billing', keys: ['billing', 'rent', 'charges', 'deductions', 'statements', 'invoices'] },
+      { label: 'Room QR Codes', url: '/maintenance/rooms/qr', keys: ['qr codes', 'room qr', 'qr code', 'scan'] },
+      { label: 'AI Search', url: '/search', keys: ['ai search', 'natural language search', 'smart search', 'nl search'] },
+      { label: 'AI Assistant', url: '/assistant', keys: ['ai assistant', 'assistant', 'chat', 'copilot'] },
+      { label: 'Expiry Alerts', url: '/admin/expiry', keys: ['expiry alerts', 'visa expiry', 'document expiry', 'documents', 'alerts'] },
+      { label: 'Notifications', url: '/manager/notifications', keys: ['notifications', 'inbox', 'messages', 'announcement', 'announcements', 'send announcement', 'broadcast'] },
+      { label: 'Change Password', url: '/auth/change-password', keys: ['change password', 'password', 'security'] },
+      { label: 'Sign Out', url: '/auth/logout', keys: ['sign out', 'logout', 'log out'] },
+    ],
+    manager: [
+      { label: 'Manager Dashboard', url: '/manager/dashboard', keys: ['dashboard', 'manager dashboard', 'home', 'overview'] },
+      { label: 'Analytics', url: '/manager/analytics', keys: ['analytics', 'charts', 'reports'] },
+      { label: 'Occupancy Forecast', url: '/analytics/forecast', keys: ['occupancy forecast', 'forecast', 'projection', '3 month', 'hiring plan'] },
+      { label: 'Employees', url: '/employees', keys: ['employees', 'employee list', 'residents', 'staff'] },
+      { label: 'Space Explorer', url: '/explorer', keys: ['space explorer', 'explorer', 'floors', 'buildings', 'bed map'] },
+      { label: 'Find Beds', url: '/beds/search', keys: ['find beds', 'find a bed', 'vacant beds', 'available beds', 'search beds'] },
+      { label: 'Allocations', url: '/allocations', keys: ['allocations', 'check in', 'check out', 'handover', 'transfer'] },
+      { label: 'Allocation Requests', url: '/allocation-requests', keys: ['allocation requests', 'requests', 'pending requests', 'approve'] },
+      { label: 'Maintenance', url: '/maintenance', keys: ['maintenance', 'repairs', 'tickets', 'technician'] },
+      { label: 'Billing', url: '/billing', keys: ['billing', 'rent', 'charges', 'deductions', 'statements'] },
+      { label: 'Room QR Codes', url: '/maintenance/rooms/qr', keys: ['qr codes', 'room qr', 'qr code'] },
+      { label: 'AI Search', url: '/search', keys: ['ai search', 'natural language search', 'smart search'] },
+      { label: 'AI Assistant', url: '/assistant', keys: ['ai assistant', 'assistant', 'chat'] },
+      { label: 'Notifications', url: '/manager/notifications', keys: ['notifications', 'alerts', 'messages', 'announcement', 'announcements', 'send announcement', 'broadcast'] },
+      { label: 'Change Password', url: '/auth/change-password', keys: ['change password', 'password'] },
+      { label: 'Sign Out', url: '/auth/logout', keys: ['sign out', 'logout', 'log out'] },
+    ],
+    resident: [
+      { label: 'Resident Dashboard', url: '/resident/dashboard', keys: ['dashboard', 'home', 'overview', 'my portal'] },
+      { label: 'My Room', url: '/resident/my-allocation', keys: ['my room', 'my allocation', 'room', 'allocation', 'handover', 'keys'] },
+      { label: 'My Requests', url: '/resident/my-requests', keys: ['my requests', 'bed requests', 'accommodation requests'] },
+      { label: 'Find a Bed', url: '/beds/search', keys: ['find a bed', 'find beds', 'search beds', 'available beds', 'request bed', 'new bed'] },
+      { label: 'Raise Maintenance', url: '/resident/maintenance/new', keys: ['raise maintenance', 'new maintenance', 'report issue', 'raise request', 'repair', 'broken', 'complaint'] },
+      { label: 'My Maintenance', url: '/resident/maintenance', keys: ['maintenance', 'maintenance list', 'my tickets', 'tickets'] },
+      { label: 'Monthly Statements', url: '/resident/statements', keys: ['statements', 'monthly statements', 'billing', 'rent', 'deductions', 'charges'] },
+      { label: 'My Documents', url: '/resident/documents', keys: ['documents', 'my documents', 'visa', 'id', 'expiry', 'passport'] },
+      { label: 'My Profile', url: '/resident/profile', keys: ['profile', 'my profile', 'contract', 'department', 'details'] },
+      { label: 'Notifications', url: '/resident/notifications', keys: ['notifications', 'alerts', 'messages'] },
+      { label: 'Change Password', url: '/auth/change-password', keys: ['change password', 'password'] },
+      { label: 'Sign Out', url: '/auth/logout', keys: ['sign out', 'logout', 'log out'] },
+    ],
+  };
+
+  const RESTRICTED_BY_ROLE = {
+    resident: ['users', 'create user', 'bulk import', 'excel', 'admin dashboard', 'manager dashboard', 'forecast', 'system analytics', 'qr code', 'ai search', 'ai assistant', 'buildings and rooms', 'space explorer'],
+    manager: ['users', 'create user', 'bulk import', 'admin dashboard', 'buildings and rooms', 'expiry alerts', 'system analytics'],
+    admin: [],
+  };
+
+  const EXAMPLES = {
+    admin: ['Space Explorer', 'Occupancy Forecast', 'Bulk Import', 'Users & Roles'],
+    manager: ['Space Explorer', 'Maintenance', 'AI Search', 'Billing'],
+    resident: ['Raise Maintenance', 'My Room', 'Find a Bed', 'Statements'],
+  };
+
+  function resolveCommand(role, rawText) {
+    const allowed = ROUTES[role] || [];
+    const cleaned = String(rawText || '')
+      .toLowerCase()
+      .replace(/^(please|hey|dwellora|can you|could you|take me to|go to|open|show me|navigate to|switch to|i want to)\s+/g, '')
+      .replace(/[?.!,]+$/g, '')
+      .trim();
+
+    if (!cleaned) return { match: null, restricted: false };
+
+    let best = null;
+    let bestScore = 0;
+
+    for (const item of allowed) {
+      let score = 0;
+      for (const k of item.keys) {
+        if (cleaned === k) score = Math.max(score, 100 + k.length);
+        else if (cleaned.includes(k)) score = Math.max(score, 50 + k.length);
+        else if (k.includes(cleaned) && cleaned.length >= 4) score = Math.max(score, 30 + cleaned.length);
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = item;
+      }
+    }
+
+    if (best) return { match: best, restricted: false };
+
+    const restrictedWords = RESTRICTED_BY_ROLE[role] || [];
+    if (restrictedWords.some(w => cleaned.includes(w))) {
+      return {
+        match: null,
+        restricted: true,
+        message: `That section is not available for the ${role} role.`,
+      };
+    }
+
+    return { match: null, restricted: false };
+  }
+
+  function mount(role) {
+    if (!role || !ROUTES[role] || document.getElementById('dw-vnav-wrap')) return;
+
+    const chips = (EXAMPLES[role] || []).map(lbl =>
+      `<button type="button" class="dw-vnav-chip" data-cmd="${DWUtil.esc(lbl)}">${DWUtil.esc(lbl)}</button>`
+    ).join('');
+
+    const wrap = document.createElement('div');
+    wrap.id = 'dw-vnav-wrap';
+    wrap.className = 'dw-vnav-wrap';
+    wrap.innerHTML = `
+      <div id="dw-vnav-panel" class="dw-vnav-panel d-none" role="dialog" aria-label="Voice Navigation Assistant">
+        <div class="dw-vnav-header">
+          <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-mic-fill text-info"></i>
+            <span class="fw-bold small">Voice Navigator</span>
+            <span class="badge bg-info-subtle text-info text-capitalize" style="font-size:.65rem">${DWUtil.esc(role)}</span>
+          </div>
+          <button type="button" class="btn-close btn-close-white btn-sm" id="dw-vnav-close" aria-label="Close"></button>
+        </div>
+        <div class="p-3">
+          <button type="button" class="btn btn-info btn-sm w-100 fw-semibold mb-2 text-dark" id="dw-vnav-mic">
+            <i class="bi bi-mic-fill me-1"></i>Speak Page or Action
+          </button>
+          <div class="input-group input-group-sm mb-2">
+            <input type="text" id="dw-vnav-input" class="form-control bg-dark text-white border-secondary"
+                   placeholder="Or type e.g. 'Open billing'">
+            <button type="button" class="btn btn-outline-info" id="dw-vnav-go" title="Go">
+              <i class="bi bi-arrow-right"></i>
+            </button>
+          </div>
+          <div class="d-flex flex-wrap gap-1 mb-2">${chips}</div>
+          <div id="dw-vnav-status" class="small text-white-50" style="min-height:1.1rem;font-size:.75rem">
+            Say a page name inside your ${DWUtil.esc(role)} portal.
+          </div>
+        </div>
+      </div>
+      <button type="button" id="dw-vnav-fab" class="dw-vnav-fab" title="Voice Assistant — go to any page">
+        <i class="bi bi-mic-fill text-info"></i>
+        <span>Voice Go</span>
+      </button>
+    `;
+    document.body.appendChild(wrap);
+
+    const panel = document.getElementById('dw-vnav-panel');
+    const fab = document.getElementById('dw-vnav-fab');
+    const micBtn = document.getElementById('dw-vnav-mic');
+    const inp = document.getElementById('dw-vnav-input');
+    const status = document.getElementById('dw-vnav-status');
+    let listener = null;
+
+    function stopListen() {
+      if (listener) {
+        listener.stop();
+        listener = null;
+      }
+      fab.classList.remove('is-listening');
+      micBtn.innerHTML = '<i class="bi bi-mic-fill me-1"></i>Speak Page or Action';
+    }
+
+    function execute(cmdText) {
+      const res = resolveCommand(role, cmdText);
+      if (res.match) {
+        status.textContent = `Opening ${res.match.label}...`;
+        status.className = 'small text-info';
+        if (window.DWSounds) DWSounds.success();
+        window.DWVoiceInput.speak(`Opening ${res.match.label}`, () => {
+          window.location.href = res.match.url;
+        });
+        return true;
+      }
+      if (res.restricted) {
+        status.textContent = res.message;
+        status.className = 'small text-warning';
+        if (window.DWSounds) DWSounds.error();
+        return false;
+      }
+      status.textContent = `Did not match a page for "${cmdText}". Try: ${(EXAMPLES[role] || []).join(', ')}.`;
+      status.className = 'small text-warning';
+      return false;
+    }
+
+    fab.addEventListener('click', () => {
+      const opening = panel.classList.contains('d-none');
+      panel.classList.toggle('d-none');
+      if (opening) inp.focus();
+      else stopListen();
+    });
+
+    document.getElementById('dw-vnav-close').addEventListener('click', () => {
+      stopListen();
+      panel.classList.add('d-none');
+    });
+
+    micBtn.addEventListener('click', () => {
+      if (fab.classList.contains('is-listening')) {
+        stopListen();
+        status.textContent = 'Stopped listening.';
+        return;
+      }
+      if (!window.DWVoiceInput.isSupported()) {
+        status.textContent = 'Speech recognition requires Chrome, Edge, or Safari. Type a page name above.';
+        status.className = 'small text-warning';
+        return;
+      }
+      fab.classList.add('is-listening');
+      micBtn.innerHTML = '<i class="bi bi-stop-circle-fill me-1"></i>Listening...';
+      status.textContent = 'Listening — say where you want to go...';
+      status.className = 'small text-info';
+      listener = window.DWVoiceInput.listenOnce({
+        onTranscript(spoken) {
+          stopListen();
+          inp.value = spoken;
+          execute(spoken);
+        },
+        onError(err) {
+          stopListen();
+          status.textContent = err === 'not-allowed'
+            ? 'Microphone blocked. Allow mic permission or type below.'
+            : 'Could not hear command. Try again or type above.';
+          status.className = 'small text-warning';
+        },
+        onEnd(got) {
+          if (!got) stopListen();
+        },
+      });
+    });
+
+    document.getElementById('dw-vnav-go').addEventListener('click', () => execute(inp.value));
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') execute(inp.value);
+    });
+    wrap.querySelectorAll('.dw-vnav-chip').forEach(ch => {
+      ch.addEventListener('click', () => {
+        inp.value = ch.dataset.cmd;
+        execute(ch.dataset.cmd);
+      });
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const shell = document.querySelector('.dw-portal-layout[data-dw-role]');
+    if (shell) mount(shell.getAttribute('data-dw-role'));
+  });
+
+  return { ROUTES, resolveCommand, mount };
+})();
+
+/* =========================================================
+   9. FIXED SIDEBAR SCROLL PRESERVATION
+   Keep the sidebar nav scroll position stable across clicks.
+   ========================================================= */
+(function () {
+  document.addEventListener('DOMContentLoaded', () => {
+    const nav = document.querySelector('.dw-sidebar-nav');
+    const shell = document.querySelector('.dw-portal-layout[data-dw-role]');
+    if (!nav) return;
+    const role = shell?.getAttribute('data-dw-role') || 'portal';
+    const key = `dwSidebarScroll_${role}`;
+    const saved = sessionStorage.getItem(key);
+    if (saved !== null) {
+      nav.scrollTop = parseInt(saved, 10) || 0;
+    }
+    nav.querySelectorAll('.dw-sidebar-link').forEach(link => {
+      link.addEventListener('click', () => {
+        sessionStorage.setItem(key, String(nav.scrollTop));
+      });
+    });
+  });
+})();

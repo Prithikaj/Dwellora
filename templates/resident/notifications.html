@@ -1,5 +1,5 @@
 {% extends "resident/base_resident.html" %}
-{% block title %}Notifications{% endblock %}
+{% block title %}Notifications &amp; Announcements{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -7,29 +7,101 @@
 .notif-item:last-child{border-bottom:none}
 .notif-item:hover{background:var(--dw-gray-50)}
 .notif-item.unread{background:#f0f9ff;border-left:3px solid var(--dw-primary)}
-.notif-icon{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0}
+.notif-icon{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0;background:#f3f4f6;color:#6b7280}
 .type-allocation{background:#dbeafe;color:#1d4ed8}
 .type-maintenance{background:#fef3c7;color:#b45309}
 .type-billing{background:#dcfce7;color:#15803d}
-.type-document{background:#fee2e2;color:#b91c1c}
-.type-system,.type-general{background:#f3f4f6;color:#6b7280}
+.type-document,.type-expiry{background:#fee2e2;color:#b91c1c}
+.type-system,.type-general,.type-hiring{background:#f3f4f6;color:#6b7280}
 </style>
 {% endblock %}
 
 {% block resident_content %}
 <div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
   <div>
-    <h4 class="fw-bold mb-0"><i class="bi bi-bell text-primary me-2"></i>Notifications</h4>
-    <p class="text-muted small mb-0">{{ meta.total }} notification{{ 's' if meta.total != 1 }}</p>
+    <h4 class="fw-bold mb-0"><i class="bi bi-bell text-primary me-2"></i>Notifications &amp; Announcements</h4>
+    <p class="text-muted small mb-0">{{ announcements|length }} announcement{{ 's' if announcements|length != 1 }} &bull; {{ meta.total }} notification{{ 's' if meta.total != 1 }}</p>
   </div>
-  {% if notifications %}
-  <button class="btn btn-outline-secondary btn-sm" id="btn-read-all">
-    <i class="bi bi-check2-all me-1"></i>Mark All Read
-  </button>
+  <div class="d-flex gap-2 flex-wrap">
+    {% if can_announce %}
+    <button type="button" class="btn btn-primary btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#resAnnounceModal">
+      <i class="bi bi-megaphone-fill me-1"></i>Create Announcement
+    </button>
+    {% endif %}
+    {% if notifications %}
+    <button class="btn btn-outline-secondary btn-sm" id="btn-read-all">
+      <i class="bi bi-check2-all me-1"></i>Mark All Read
+    </button>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Announcements section -->
+<div class="dw-card p-3 mb-4">
+  <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+    <h6 class="fw-bold mb-0"><i class="bi bi-megaphone-fill text-primary me-2"></i>Team Announcements</h6>
+    <form method="GET" class="d-flex align-items-center gap-2">
+      <select name="category" class="form-select form-select-sm" style="width:165px" onchange="this.form.submit()">
+        <option value="">All Categories</option>
+        {% for c in ['general','event','holiday','maintenance','policy','safety','other'] %}
+        <option value="{{ c }}" {% if selected_category == c %}selected{% endif %}>{{ c|capitalize }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </div>
+
+  {% if announcements %}
+    <div class="d-flex flex-column gap-2">
+      {% for a in announcements %}
+      <div class="p-3 rounded border {% if not a.is_read %}border-primary bg-primary bg-opacity-10{% elif a.priority == 'urgent' %}border-danger bg-danger bg-opacity-10{% else %}bg-light{% endif %}" data-ann-id="{{ a.id }}">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge {% if a.priority == 'urgent' %}bg-danger{% elif a.priority == 'important' %}bg-warning text-dark{% else %}bg-secondary{% endif %} text-capitalize">{{ a.priority }}</span>
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle text-capitalize">{{ a.category }}</span>
+            <span class="fw-bold small">{{ a.title }}</span>
+          </div>
+          <span class="text-muted" style="font-size:.72rem">{{ a.publish_at[:16] if a.publish_at else '' }}</span>
+        </div>
+        <div class="small text-dark mt-2" style="white-space:pre-line">{{ a.message }}</div>
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2 pt-2 border-top">
+          <span class="text-muted" style="font-size:.74rem">
+            {{ a.created_by_name }}
+            {% if a.target_building_name %} &bull; {{ a.target_building_name }}{% endif %}
+            {% if a.target_department %} &bull; {{ a.target_department }}{% endif %}
+          </span>
+          <div class="d-flex align-items-center gap-2">
+            {% if a.attachment_path %}
+            <a href="/static/{{ a.attachment_path }}" target="_blank" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:.74rem">
+              <i class="bi bi-paperclip me-1"></i>{{ a.attachment_name or 'Attachment' }}
+            </a>
+            {% endif %}
+            {% if not a.is_read %}
+            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 btn-ann-read" data-id="{{ a.id }}">Mark Read</button>
+            {% endif %}
+            {% if a.require_acknowledgement %}
+              {% if a.is_acknowledged %}
+              <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-check2-circle me-1"></i>Acknowledged</span>
+              {% else %}
+              <button type="button" class="btn btn-sm btn-warning fw-semibold py-0 px-2 btn-ann-ack" data-id="{{ a.id }}">
+                <i class="bi bi-check2-square me-1"></i>Acknowledge
+              </button>
+              {% endif %}
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="text-center text-muted py-4 small">No announcements in this category.</div>
   {% endif %}
 </div>
 
+<!-- Automatic System Notifications -->
 <div class="dw-card p-0 overflow-hidden">
+  <div class="p-3 border-bottom bg-light">
+    <h6 class="fw-bold mb-0 small text-uppercase text-muted"><i class="bi bi-bell-fill me-2 text-primary"></i>Account &amp; System Notifications</h6>
+  </div>
   {% if notifications %}
     {% for n in notifications %}
     <div class="notif-item {% if not n.is_read %}unread{% endif %}"
@@ -39,16 +111,22 @@
         {% elif n.notif_type == 'maintenance' %}<i class="bi bi-tools"></i>
         {% elif n.notif_type == 'billing' %}<i class="bi bi-receipt"></i>
         {% elif n.notif_type == 'document' %}<i class="bi bi-file-earmark-text"></i>
+        {% elif n.notif_type == 'general' %}<i class="bi bi-megaphone-fill text-primary"></i>
         {% else %}<i class="bi bi-bell"></i>{% endif %}
       </div>
       <div class="flex-grow-1">
         <div class="d-flex justify-content-between align-items-start">
-          <div class="fw-semibold small {% if not n.is_read %}text-primary{% endif %}">{{ n.title }}</div>
+          <div class="fw-semibold small {% if not n.is_read %}text-primary{% endif %}">
+            {{ n.title }}
+            {% if n.notif_type == 'general' %}
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1" style="font-size:.65rem">Announcement</span>
+            {% endif %}
+          </div>
           <span class="text-muted" style="font-size:.7rem;white-space:nowrap;margin-left:.5rem">
             {{ n.created_at[:16] if n.created_at else '' }}
           </span>
         </div>
-        <div class="text-muted small mt-1">{{ n.message }}</div>
+        <div class="text-muted small mt-1" style="white-space:pre-line">{{ n.message }}</div>
         {% if n.link_url %}
         <a href="{{ n.link_url }}" class="text-primary small mt-1 d-inline-block" onclick="event.stopPropagation()">
           View details <i class="bi bi-arrow-right ms-1"></i>
@@ -78,22 +156,98 @@
   </div>
   {% endif %}
 </div>
+
+{% if can_announce %}
+<div class="modal fade" id="resAnnounceModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold"><i class="bi bi-megaphone-fill text-primary me-2"></i>Create Company Announcement</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body pt-0">
+        <div id="ra-err" class="alert alert-danger d-none small mb-2"></div>
+        <div class="mb-2"><label class="form-label small fw-semibold">Title *</label><input id="ra-title" class="form-control form-control-sm"></div>
+        <div class="row g-2 mb-2">
+          <div class="col-6"><label class="form-label small fw-semibold">Category</label>
+            <select id="ra-cat" class="form-select form-select-sm"><option value="general">General</option><option value="event">Event</option><option value="holiday">Holiday</option><option value="policy">Policy</option><option value="safety">Safety</option></select></div>
+          <div class="col-6"><label class="form-label small fw-semibold">Priority</label>
+            <select id="ra-pri" class="form-select form-select-sm"><option value="normal">Normal</option><option value="important">Important</option><option value="urgent">Urgent</option></select></div>
+        </div>
+        <div class="mb-2"><label class="form-label small fw-semibold">Target Audience</label>
+          <select id="ra-aud" class="form-select form-select-sm"><option value="all_employees">All Employees</option><option value="all_residents">All Residents</option></select></div>
+        <div class="mb-2"><label class="form-label small fw-semibold">Message *</label><textarea id="ra-msg" class="form-control form-control-sm" rows="3"></textarea></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="ra-ack"><label class="form-check-label small" for="ra-ack">Require Acknowledgement</label></div>
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btn-ra-send">Publish</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
 <script>
+function _syncBadge(delta) {
+  document.querySelectorAll('.dw-notif-badge').forEach(el => {
+    const cur = parseInt(el.textContent || '0', 10) || 0;
+    const next = delta === 0 ? 0 : Math.max(0, cur + delta);
+    el.textContent = next;
+    el.classList.toggle('d-none', next === 0);
+  });
+}
 async function markRead(id, el) {
-  await fetch(`/api/notifications/${id}/read`, {method:'POST'});
+  if (!el.classList.contains('unread')) return;
+  const r = await fetch(`/api/notifications/${id}/read`, {method:'POST'});
+  if (!r.ok) return;
   el.classList.remove('unread');
+  el.querySelector('.fw-semibold')?.classList.remove('text-primary');
   const badge = el.querySelector('.badge');
   if (badge) badge.remove();
+  _syncBadge(-1);
 }
 document.getElementById('btn-read-all')?.addEventListener('click', async () => {
-  await fetch('/api/notifications/read-all', {method:'POST'});
+  const r = await fetch('/api/notifications/read-all', {method:'POST'});
+  if (!r.ok) return;
   document.querySelectorAll('.notif-item.unread').forEach(el => {
     el.classList.remove('unread');
+    el.querySelector('.fw-semibold')?.classList.remove('text-primary');
     el.querySelector('.badge')?.remove();
   });
+  _syncBadge(0);
+});
+document.querySelectorAll('.btn-ann-read').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const r = await fetch(`/api/announcements/${btn.dataset.id}/read`, { method: 'POST' });
+    if (r.ok) window.location.reload();
+  });
+});
+document.querySelectorAll('.btn-ann-ack').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const r = await fetch(`/api/announcements/${btn.dataset.id}/acknowledge`, { method: 'POST' });
+    if (r.ok) { DWSounds.success(); DWToast.success('Announcement acknowledged!'); setTimeout(() => window.location.reload(), 600); }
+  });
+});
+document.getElementById('btn-ra-send')?.addEventListener('click', async () => {
+  const errBox = document.getElementById('ra-err');
+  errBox.classList.add('d-none');
+  const r = await fetch('/api/announcements', {
+    method: 'POST',
+    body: JSON.stringify({
+      title: document.getElementById('ra-title').value,
+      category: document.getElementById('ra-cat').value,
+      priority: document.getElementById('ra-pri').value,
+      target_audience: document.getElementById('ra-aud').value,
+      message: document.getElementById('ra-msg').value,
+      require_acknowledgement: document.getElementById('ra-ack').checked,
+    }),
+  });
+  const d = await r.json();
+  if (r.ok) window.location.reload();
+  else { errBox.textContent = d.error || 'Failed.'; errBox.classList.remove('d-none'); }
 });
 </script>
 {% endblock %}

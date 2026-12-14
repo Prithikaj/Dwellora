@@ -146,27 +146,28 @@ function renderResults(beds, meta, ci, co) {
     <div class="row g-3">`;
 
   for (const b of beds) {
-    const amen = b.amenities.length ? b.amenities.map(a=>`<span class="amenity-tag">${a}</span>`).join("") : "";
+    const amen = b.amenities.length ? b.amenities.map(a=>`<span class="amenity-tag">${DWUtil.esc(a)}</span>`).join("") : "";
+    const lbl = `Bed ${b.bed_number} · Room ${b.room_number} · ${b.building_name}`;
     html += `
     <div class="col-sm-6 col-xl-4">
       <div class="bed-card">
         <div class="d-flex justify-content-between align-items-start mb-2">
           <div>
-            <div class="fw-bold small">${b.building_name}</div>
-            <div class="text-muted" style="font-size:.74rem">${b.floor_name||"Floor "+b.floor_number} · Room ${b.room_number} · Bed ${b.bed_number}</div>
+            <div class="fw-bold small">${DWUtil.esc(b.building_name)}</div>
+            <div class="text-muted" style="font-size:.74rem">${DWUtil.esc(b.floor_name||"Floor "+b.floor_number)} · Room ${DWUtil.esc(b.room_number)} · Bed ${DWUtil.esc(b.bed_number)}</div>
           </div>
           <span class="badge bg-success-subtle text-success border border-success-subtle">Available</span>
         </div>
         <div class="d-flex flex-wrap gap-1 mb-2">
-          <span class="badge bg-primary-subtle text-primary border text-capitalize">${b.room_type}</span>
-          <span class="badge bg-secondary-subtle text-secondary border text-capitalize">${b.gender_eligibility}</span>
-          <span class="badge bg-warning-subtle text-warning border">${b.monthly_rent}/mo</span>
+          <span class="badge bg-primary-subtle text-primary border text-capitalize">${DWUtil.esc(b.room_type)}</span>
+          <span class="badge bg-secondary-subtle text-secondary border text-capitalize">${DWUtil.esc(b.gender_eligibility)}</span>
+          <span class="badge bg-warning-subtle text-warning border">${DWUtil.esc(b.monthly_rent)}/mo</span>
         </div>
         ${amen ? `<div class="d-flex flex-wrap gap-1 mb-2">${amen}</div>` : ""}
-        <div class="text-muted mb-2" style="font-size:.73rem">${b.worksite||""}</div>
-        <button class="btn btn-success btn-sm w-100 fw-semibold btn-alloc"
+        <div class="text-muted mb-2" style="font-size:.73rem">${DWUtil.esc(b.worksite||"")}</div>
+        <button type="button" class="btn btn-success btn-sm w-100 fw-semibold btn-alloc"
                 data-bed-id="${b.bed_id}"
-                data-label="Bed ${b.bed_number} · Room ${b.room_number} · ${b.building_name}">
+                data-label="${DWUtil.esc(lbl).replace(/"/g, '&quot;')}">
           <i class="bi bi-plus-circle me-1"></i>Allocate
         </button>
       </div>

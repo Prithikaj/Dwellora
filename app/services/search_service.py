@@ -108,7 +108,11 @@ def search_vacant_beds(
             or_(
                 Room.gender_eligibility == gender_eligibility,
                 Room.gender_eligibility == "mixed",
-            )
+            ),
+            or_(
+                Building.gender_policy == gender_eligibility,
+                Building.gender_policy == "mixed",
+            ),
         )
     if worksite:
         q = q.filter(Building.worksite.ilike(f"%{worksite}%"))

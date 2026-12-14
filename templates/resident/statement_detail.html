@@ -18,9 +18,14 @@
   </ol>
 </nav>
 
-<div class="mb-3">
-  <h4 class="fw-bold mb-0">Statement — {{ stmt.billing_year }}-{{ '%02d'|format(stmt.billing_month) }}</h4>
-  <p class="text-muted small mb-0">{{ stmt.period_start }} to {{ stmt.period_end }}</p>
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">Statement — {{ stmt.billing_year }}-{{ '%02d'|format(stmt.billing_month) }}</h4>
+    <p class="text-muted small mb-0">{{ stmt.period_start }} to {{ stmt.period_end }}</p>
+  </div>
+  <button type="button" class="btn btn-sm btn-outline-secondary d-print-none" onclick="window.print()">
+    <i class="bi bi-printer me-1"></i>Print / Save PDF
+  </button>
 </div>
 
 <div class="row g-3">
@@ -61,16 +66,21 @@
               <th class="small">Extra</th>
               <th class="small">Deduction</th>
               <th class="small fw-bold">Total</th>
+              <th class="small">Type / Notes</th>
             </tr>
           </thead>
           <tbody>
             {% for c in charges %}
             <tr>
-              <td class="small text-nowrap">{{ c.billing_period_start }}</td>
+              <td class="small text-nowrap">{{ c.billing_period_start }} → {{ c.billing_period_end }}</td>
               <td class="small">{{ c.base_rent }}</td>
               <td class="small {% if c.additional_charges|float>0 %}text-warning{% endif %}">{{ c.additional_charges }}</td>
               <td class="small {% if c.deductions|float>0 %}text-success{% endif %}">{{ c.deductions }}</td>
               <td class="small fw-semibold">{{ c.total_amount }}</td>
+              <td class="small text-muted text-capitalize">
+                {{ c.charge_type }}{% if c.deduction_type %} / {{ c.deduction_type }}{% endif %}
+                {% if c.notes %} — {{ c.notes }}{% endif %}
+              </td>
             </tr>
             {% endfor %}
           </tbody>

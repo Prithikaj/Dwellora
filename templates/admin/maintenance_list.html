@@ -1,0 +1,18 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Maintenance Requests{% endblock %}
+
+{% block extra_css %}
+<style>
+.priority-low{color:#6b7280}.priority-medium{color:#d97706}.priority-high{color:#dc2626}.priority-urgent{color:#7c3aed;font-weight:700}
+.dw-filter-bar{background:#fff;border:1px solid var(--dw-gray-200);border-radius:var(--dw-radius);padding:.8rem 1rem;margin-bottom:1.25rem;box-shadow:var(--dw-shadow-sm)}
+</style>
+{% endblock %}
+
+{% block admin_content %}
+{% include "manager/_maintenance_list_body.html" %}
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+{% include "manager/_maintenance_list_scripts.html" %}
+{% endblock %}

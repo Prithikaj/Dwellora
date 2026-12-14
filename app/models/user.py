@@ -32,6 +32,7 @@ class User(UserMixin, TimestampMixin, db.Model):
         default="resident",
     )
     is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    can_announce = db.Column(db.Boolean, nullable=False, default=False)
 
     # ------------------------------------------------------------------ #
     # Relationships                                                        #
@@ -45,6 +46,10 @@ class User(UserMixin, TimestampMixin, db.Model):
     )
     notifications = db.relationship(
         "Notification", back_populates="user", lazy="dynamic"
+    )
+    building_assignments = db.relationship(
+        "ManagerBuilding", back_populates="user", lazy="dynamic",
+        cascade="all, delete-orphan",
     )
 
     # ------------------------------------------------------------------ #

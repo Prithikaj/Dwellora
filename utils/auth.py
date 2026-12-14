@@ -88,6 +88,52 @@ def owner_required(employee_id_kwarg: str = "employee_id"):
     return decorator
 
 
+def announce_required(f):
+    """Allow Admin, Manager, or any active user explicitly granted can_announce."""
+    @wraps(f)
+    @login_required
+    def decorated(*args, **kwargs):
+        if not current_user.is_active:
+            abort(403)
+        if current_user.role in ("admin", "manager") or getattr(current_user, "can_announce", False):
+            return f(*args, **kwargs)
+        abort(403)
+    return decorated
+
+
+def get_assigned_building_ids(user=None):
+    """
+    Return None if user has organization-wide building access (Admin or unscoped Manager),
+    or a List[int] of assigned building IDs if Manager has explicit building assignments.
+    """
+    u = user or current_user
+    if not u or not getattr(u, "is_authenticated", False):
+        return []
+    if u.role == "admin":
+        return None
+    if u.role != "manager":
+        return []
+    from app.models.building import ManagerBuilding
+    rows = ManagerBuilding.query.filter_by(user_id=u.id).all()
+    if not rows:
+        return None
+    return [r.building_id for r in rows]
+
+
+def ensure_building_access(building_id: int, user=None) -> None:
+    """Abort 403 if current manager is assigned buildings and building_id is outside them."""
+    u = user or current_user
+    if not u or not getattr(u, "is_authenticated", False) or not u.is_active:
+        abort(403)
+    if u.role == "admin":
+        return
+    if u.role != "manager":
+        abort(403)
+    assigned = get_assigned_building_ids(u)
+    if assigned is not None and int(building_id) not in assigned:
+        abort(403)
+
+
 # --------------------------------------------------------------------------- #
 # Audit logging helper                                                         #
 # --------------------------------------------------------------------------- #

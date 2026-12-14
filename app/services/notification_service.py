@@ -387,23 +387,239 @@ def on_system_event(title: str, message: str,
     notify_many(user_ids, title, message, notif_type="system")
 
 
+def broadcast_announcement(
+    title: str,
+    message: str,
+    audience: str = "all_residents",
+    building_id: Optional[int] = None,
+    department: Optional[str] = None,
+    notif_type: str = "general",
+    sender_name: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Broadcast a general announcement notification from Admin/Manager to all
+    targeted employees / residents (or all active users).
+    """
+    from datetime import date
+    from app.models.employee import Employee
+    from app.models.allocation import Allocation
+    from app.models.building import Bed, Room, Floor
+
+    clean_title = (title or "").strip()
+    clean_msg   = (message or "").strip()
+    if len(clean_title) < 3:
+        raise ValueError("title must be at least 3 characters.")
+    if len(clean_title) > 200:
+        raise ValueError("title must be at most 200 characters.")
+    if len(clean_msg) < 5:
+        raise ValueError("message must be at least 5 characters.")
+
+    valid_audiences = ("all_residents", "all_users", "building", "department")
+    if audience not in valid_audiences:
+        raise ValueError(f"audience must be one of {valid_audiences}.")
+
+    if notif_type not in ("general", "system", "maintenance"):
+        notif_type = "general"
+
+    if audience == "all_users":
+        users = User.query.filter(User.is_active == True).all()  # noqa: E712
+    elif audience == "building":
+        if not building_id:
+            raise ValueError("building_id is required when audience is 'building'.")
+        today = date.today()
+        users = (
+            User.query
+            .join(Employee, Employee.user_id == User.id)
+            .join(Allocation, Allocation.employee_id == Employee.id)
+            .join(Bed, Bed.id == Allocation.bed_id)
+            .join(Room, Room.id == Bed.room_id)
+            .join(Floor, Floor.id == Room.floor_id)
+            .filter(
+                User.is_active == True,  # noqa: E712
+                Floor.building_id == int(building_id),
+                Allocation.status.in_(["confirmed", "checked_in"]),
+                or_(
+                    Allocation.check_out_date.is_(None),
+                    Allocation.check_out_date >= today,
+                ),
+            )
+            .distinct()
+            .all()
+        )
+    elif audience == "department":
+        dept = (department or "").strip()
+        if not dept:
+            raise ValueError("department is required when audience is 'department'.")
+        users = (
+            User.query
+            .join(Employee, Employee.user_id == User.id)
+            .filter(
+                User.is_active == True,  # noqa: E712
+                Employee.department.ilike(dept),
+            )
+            .distinct()
+            .all()
+        )
+    else:
+        # all_residents: every active resident account or user with an Employee record
+        users = (
+            User.query
+            .outerjoin(Employee, Employee.user_id == User.id)
+            .filter(
+                User.is_active == True,  # noqa: E712
+                or_(User.role == "resident", Employee.id.isnot(None)),
+            )
+            .distinct()
+            .all()
+        )
+
+    body_text = f"{clean_msg}\n\n— {sender_name}" if sender_name else clean_msg
+    sent = 0
+    for u in users:
+        link = "/resident/notifications" if u.role == "resident" else "/manager/notifications"
+        n = notify(
+            user_id=u.id,
+            title=clean_title,
+            message=body_text,
+            notif_type=notif_type,
+            link_url=link,
+            dedup_hours=0,
+            commit=False,
+        )
+        if n:
+            sent += 1
+    if sent:
+        db.session.commit()
+
+    return {
+        "sent": sent,
+        "audience": audience,
+        "title": clean_title,
+        "notif_type": notif_type,
+    }
+
+
 # --------------------------------------------------------------------------- #
-# SMS provider interface (mock mode)                                          #
+# SMS mock & Gmail SMTP Email Notifications                                   #
 # --------------------------------------------------------------------------- #
+
+def _env_cfg(name: str, default: str = "") -> str:
+    val = (os.environ.get(name) or "").strip().strip('"').strip("'")
+    if not val:
+        try:
+            from dotenv import dotenv_values
+            from app.config import BASE_DIR
+            val = (dotenv_values(BASE_DIR / ".env").get(name) or "").strip().strip('"').strip("'")
+        except Exception:
+            pass
+    return val or default
+
+
+def _is_testing_mode() -> bool:
+    try:
+        from flask import has_app_context, current_app
+        return bool(has_app_context() and current_app.config.get("TESTING"))
+    except Exception:
+        return False
+
 
 def send_sms(phone: str, message: str) -> bool:
-    """
-    Send an SMS. Uses mock mode by default (logs to console).
-    Set SMS_PROVIDER=twilio (or another provider) to enable real sending.
+    """Mock SMS helper kept for notification test compatibility."""
+    import logging
+    clean_phone = (phone or "").strip()
+    if not clean_phone:
+        return False
+    logging.getLogger("dwellora.sms").info(
+        "[SMS MOCK] To: %s | %s", clean_phone, (message or "")[:160]
+    )
+    return True
 
-    Returns True on success, False on failure.
+
+def send_email_batch(messages: List[Dict[str, Optional[str]]]) -> Dict[str, bool]:
     """
-    provider = os.environ.get("SMS_PROVIDER", "mock")
+    Send multiple emails over a single Gmail SMTP (STARTTLS) connection.
+
+    Each item in *messages* is: {"to": str, "subject": str, "text": str, "html": Optional[str]}.
+    Returns {lowercase_email: bool}.
+    """
+    import logging
+    import re
+    import smtplib
+    from email.message import EmailMessage
+    from email.utils import formataddr
+
+    logger = logging.getLogger("dwellora.email")
+    results: Dict[str, bool] = {}
+    valid_msgs: List[Dict[str, Optional[str]]] = []
+
+    for item in messages:
+        to_addr = (item.get("to") or "").strip()
+        if not to_addr or "@" not in to_addr:
+            continue
+        results[to_addr.lower()] = False
+        valid_msgs.append({**item, "to": to_addr})
+
+    if not valid_msgs:
+        return results
+
+    provider = "mock" if _is_testing_mode() else _env_cfg("EMAIL_PROVIDER", "mock").lower()
     if provider == "mock":
-        import logging
-        logging.getLogger("dwellora.sms").info(
-            "[SMS MOCK] To: %s | %s", phone, message[:160]
+        for item in valid_msgs:
+            logger.info("[EMAIL MOCK] To: %s | Subject: %s", item["to"], item.get("subject", ""))
+            results[item["to"].lower()] = True
+        return results
+
+    if provider not in ("gmail", "smtp"):
+        logger.warning("Unsupported EMAIL_PROVIDER=%r; emails skipped.", provider)
+        return results
+
+    host = _env_cfg("SMTP_HOST", "smtp.gmail.com")
+    try:
+        port = int(_env_cfg("SMTP_PORT", "587"))
+    except ValueError:
+        port = 587
+    smtp_user = _env_cfg("SMTP_USER")
+    smtp_pwd = re.sub(r"\s+", "", _env_cfg("SMTP_APP_PASSWORD"))
+    from_name = _env_cfg("SMTP_FROM_NAME", "dwellora Accommodation Team")
+
+    if not (smtp_user and smtp_pwd):
+        logger.warning(
+            "Gmail SMTP credentials missing (SMTP_USER / SMTP_APP_PASSWORD); skipped %d email(s).",
+            len(valid_msgs),
         )
-        return True
-    # Real providers can be implemented here via the same interface
-    return False
+        return results
+
+    try:
+        with smtplib.SMTP(host, port, timeout=15) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            server.login(smtp_user, smtp_pwd)
+            for item in valid_msgs:
+                try:
+                    msg = EmailMessage()
+                    msg["From"] = formataddr((from_name, smtp_user))
+                    msg["To"] = item["to"]
+                    msg["Subject"] = item.get("subject") or "dwellora Notification"
+                    msg.set_content(item.get("text") or "")
+                    if item.get("html"):
+                        msg.add_alternative(item["html"], subtype="html")
+                    server.send_message(msg)
+                    results[item["to"].lower()] = True
+                except Exception as exc:
+                    logger.error("Failed sending email to %s: %s", item["to"], exc)
+    except Exception as exc:
+        logger.error("Gmail SMTP connection/login failed (%s:%s): %s", host, port, exc)
+
+    return results
+
+
+def send_email(
+    to_email: str,
+    subject: str,
+    text_body: str,
+    html_body: Optional[str] = None,
+) -> bool:
+    """Send a single email notification via Gmail SMTP (or mock in testing)."""
+    res = send_email_batch([{"to": to_email, "subject": subject, "text": text_body, "html": html_body}])
+    return bool(res.get((to_email or "").strip().lower(), False))

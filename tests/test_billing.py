@@ -620,3 +620,58 @@ class TestBillingHTMLPages:
     def test_resident_sidebar_has_statements(self, resident_client):
         r = resident_client.get("/resident/dashboard")
         assert b"Statements" in r.data
+
+    def test_monthly_rent_deduction_and_statement_pages(self, app, ctx):
+        from flask import g as _flask_g
+
+        b, f, rm, bd = _stack(rent=600)
+        u_res = _make_user(); e_res = _make_employee(u_res)
+        mgr_id = User.query.filter_by(role="manager").first().id
+        a = Allocation(employee_id=e_res.id, bed_id=bd.id,
+                       check_in_date=date(YEAR, MONTH, 1), status="checked_in")
+        db.session.add(a); db.session.commit()
+
+        # Generate prorated monthly charge, apply extra charge + deduction, generate & issue statement
+        c_d = svc.generate_charge_for_employee(e_res.id, YEAR, MONTH, mgr_id)
+        base = Decimal(c_d["base_rent"])
+        assert base > Decimal("0.00")
+        svc.add_additional_charge(c_d["id"], Decimal("50.00"), "utility", "AC surcharge", mgr_id)
+        svc.add_deduction(c_d["id"], Decimal("100.00"), "subsidy", "Company housing subsidy", mgr_id)
+        s_d = svc.generate_statement(e_res.id, YEAR, MONTH, mgr_id)
+        svc.issue_statement(s_d["id"], mgr_id)
+        expected_net = base + Decimal("50.00") - Decimal("100.00")
+        assert Decimal(s_d["total_rent"]) == base
+        assert Decimal(s_d["total_charges"]) == Decimal("50.00")
+        assert Decimal(s_d["total_deductions"]) == Decimal("100.00")
+        assert Decimal(s_d["net_payable"]) == expected_net
+
+        # Manager /billing displays statements + monthly charges & deductions tabs
+        _flask_g.pop("_login_user", None)
+        cm = app.test_client()
+        cm.post("/auth/login", data={"email": "manager@dwellora.local", "password": "Manager@1234!"})
+        _flask_g.pop("_login_user", None)
+        rb = cm.get("/billing")
+        assert rb.status_code == 200
+        assert b"Rent &amp; Deduction Charges" in rb.data
+        assert str(expected_net).encode() in rb.data
+
+        # Resident /resident/statements & /resident/statements/<id> display rent, deductions, and print button
+        _flask_g.pop("_login_user", None)
+        cr = app.test_client()
+        cr.post("/auth/login", data={"email": u_res.email, "password": "Test@12345!"})
+        _flask_g.pop("_login_user", None)
+        rs = cr.get("/resident/statements")
+        assert rs.status_code == 200
+        assert b"Monthly Rent &amp; Deduction Charges" in rs.data
+        assert b"Company housing subsidy" in rs.data
+        _flask_g.pop("_login_user", None)
+        rd = cr.get(f"/resident/statements/{s_d['id']}")
+        assert rd.status_code == 200
+        assert b"Print / Save PDF" in rd.data
+        assert str(expected_net).encode() in rd.data
+
+        _cleanup(
+            db.session.get(Statement, s_d["id"]),
+            db.session.get(MonthlyCharge, c_d["id"]),
+            a, e_res, u_res, b,
+        )

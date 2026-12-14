@@ -25,10 +25,17 @@ Hierarchy:
 from __future__ import annotations
 
 from flask import Blueprint, jsonify, request
+from flask_login import current_user
 from pydantic import ValidationError
 
 from app.services import inventory_service as svc
-from utils.auth import admin_required, manager_required
+from utils.auth import (
+    admin_required,
+    manager_required,
+    get_assigned_building_ids,
+    ensure_building_access,
+    log_audit,
+)
 
 inventory_bp = Blueprint("inventory", __name__, url_prefix="/api/inventory")
 
@@ -101,6 +108,7 @@ def list_buildings():
         is_active=is_active,
         worksite=worksite,
         gender_policy=gender_policy,
+        building_ids=get_assigned_building_ids(current_user),
     )
     return _ok({"buildings": items, "meta": meta})
 
@@ -109,6 +117,7 @@ def list_buildings():
 @manager_required
 def get_building(building_id: int):
     """GET /api/inventory/buildings/<id>"""
+    ensure_building_access(building_id)
     try:
         return _ok(svc.get_building(building_id))
     except ValueError as e:
@@ -151,9 +160,37 @@ def update_building(building_id: int):
 def deactivate_building(building_id: int):
     """POST /api/inventory/buildings/<id>/deactivate"""
     try:
-        return _ok(svc.deactivate_building(building_id))
+        res = svc.deactivate_building(building_id)
+        log_audit("update", "Building", building_id, f"Deactivated building {building_id}")
+        return _ok(res)
     except ValueError as e:
         return _err(str(e), 404 if "not found" in str(e) else 409)
+
+
+@inventory_bp.delete("/buildings/<int:building_id>")
+@admin_required
+def delete_building(building_id: int):
+    """DELETE /api/inventory/buildings/<id> — safeguards buildings with history."""
+    try:
+        svc.delete_building_safe(building_id)
+        log_audit("delete", "Building", building_id, f"Deleted empty building {building_id}")
+        return _ok({"deleted": True})
+    except ValueError as e:
+        return _err(str(e), 404 if "not found" in str(e) else 409)
+
+
+@inventory_bp.put("/buildings/<int:building_id>/managers")
+@admin_required
+def assign_managers(building_id: int):
+    """PUT /api/inventory/buildings/<id>/managers — Admin assigns managers."""
+    body = request.get_json(silent=True) or {}
+    manager_ids = body.get("manager_ids") or []
+    try:
+        res = svc.assign_building_managers(building_id, manager_ids)
+        log_audit("update", "Building", building_id, f"Assigned managers {manager_ids} to building {building_id}")
+        return _ok(res)
+    except ValueError as e:
+        return _err(str(e), 404 if "not found" in str(e) else 400)
 
 
 # =========================================================================== #
@@ -164,6 +201,7 @@ def deactivate_building(building_id: int):
 @manager_required
 def list_policies(building_id: int):
     """GET /api/inventory/buildings/<id>/policies"""
+    ensure_building_access(building_id)
     try:
         return _ok({"policies": svc.list_policies(building_id)})
     except ValueError as e:
@@ -213,6 +251,7 @@ def delete_policy(building_id: int, policy_id: int):
 @manager_required
 def list_floors(building_id: int):
     """GET /api/inventory/buildings/<id>/floors"""
+    ensure_building_access(building_id)
     try:
         return _ok({"floors": svc.list_floors(building_id)})
     except ValueError as e:
@@ -223,6 +262,7 @@ def list_floors(building_id: int):
 @manager_required
 def get_floor(building_id: int, floor_id: int):
     """GET /api/inventory/buildings/<id>/floors/<fid>"""
+    ensure_building_access(building_id)
     try:
         return _ok(svc.get_floor(building_id, floor_id))
     except ValueError as e:
@@ -230,9 +270,10 @@ def get_floor(building_id: int, floor_id: int):
 
 
 @inventory_bp.post("/buildings/<int:building_id>/floors")
-@admin_required
+@manager_required
 def create_floor(building_id: int):
     """POST /api/inventory/buildings/<id>/floors"""
+    ensure_building_access(building_id)
     from app.schemas.inventory import FloorCreate
     data, err = _parse_body(FloorCreate)
     if err:
@@ -244,9 +285,10 @@ def create_floor(building_id: int):
 
 
 @inventory_bp.patch("/buildings/<int:building_id>/floors/<int:floor_id>")
-@admin_required
+@manager_required
 def update_floor(building_id: int, floor_id: int):
     """PATCH /api/inventory/buildings/<id>/floors/<fid>"""
+    ensure_building_access(building_id)
     from app.schemas.inventory import FloorUpdate
     data, err = _parse_body(FloorUpdate)
     if err:
@@ -263,13 +305,14 @@ def update_floor(building_id: int, floor_id: int):
 # =========================================================================== #
 
 @inventory_bp.post("/buildings/<int:building_id>/floors/<int:floor_id>/rooms")
-@admin_required
+@manager_required
 def create_room(building_id: int, floor_id: int):
     """
     POST /api/inventory/buildings/<bid>/floors/<fid>/rooms
 
     Validates that floor belongs to the stated building.
     """
+    ensure_building_access(building_id)
     from app.schemas.inventory import RoomCreate
     # Verify floor belongs to building before creating
     try:
@@ -303,6 +346,8 @@ def list_rooms():
     status         = request.args.get("status")
     gender         = request.args.get("gender_eligibility")
 
+    if building_id is not None:
+        ensure_building_access(building_id)
     items, meta = svc.list_rooms(
         building_id=building_id,
         floor_id=floor_id,
@@ -312,6 +357,7 @@ def list_rooms():
         room_type=room_type,
         status=status,
         gender_eligibility=gender,
+        building_ids=get_assigned_building_ids(current_user),
     )
     return _ok({"rooms": items, "meta": meta})
 
@@ -320,6 +366,11 @@ def list_rooms():
 @manager_required
 def get_room(room_id: int):
     """GET /api/inventory/rooms/<id>"""
+    from app.extensions import db
+    from app.models.building import Room
+    r_obj = db.session.get(Room, room_id)
+    if r_obj and r_obj.floor:
+        ensure_building_access(r_obj.floor.building_id)
     try:
         return _ok(svc.get_room(room_id))
     except ValueError as e:
@@ -327,9 +378,14 @@ def get_room(room_id: int):
 
 
 @inventory_bp.patch("/rooms/<int:room_id>")
-@admin_required
+@manager_required
 def update_room(room_id: int):
     """PATCH /api/inventory/rooms/<id>"""
+    from app.extensions import db
+    from app.models.building import Room
+    r_obj = db.session.get(Room, room_id)
+    if r_obj and r_obj.floor:
+        ensure_building_access(r_obj.floor.building_id)
     from app.schemas.inventory import RoomUpdate
     data, err = _parse_body(RoomUpdate)
     if err:
@@ -392,6 +448,11 @@ def list_beds(room_id: int):
 
     Query params: status
     """
+    from app.extensions import db
+    from app.models.building import Room
+    r_obj = db.session.get(Room, room_id)
+    if r_obj and r_obj.floor:
+        ensure_building_access(r_obj.floor.building_id)
     status = request.args.get("status")
     try:
         beds = svc.list_beds(room_id, status=status)
@@ -401,9 +462,14 @@ def list_beds(room_id: int):
 
 
 @inventory_bp.post("/rooms/<int:room_id>/beds")
-@admin_required
+@manager_required
 def create_bed(room_id: int):
     """POST /api/inventory/rooms/<id>/beds"""
+    from app.extensions import db
+    from app.models.building import Room
+    r_obj = db.session.get(Room, room_id)
+    if r_obj and r_obj.floor:
+        ensure_building_access(r_obj.floor.building_id)
     from app.schemas.inventory import BedCreate
     data, err = _parse_body(BedCreate)
     if err:
@@ -421,6 +487,11 @@ def create_bed(room_id: int):
 @manager_required
 def get_bed(bed_id: int):
     """GET /api/inventory/beds/<id>"""
+    from app.extensions import db
+    from app.models.building import Bed
+    b_obj = db.session.get(Bed, bed_id)
+    if b_obj and b_obj.room and b_obj.room.floor:
+        ensure_building_access(b_obj.room.floor.building_id)
     try:
         return _ok(svc.get_bed(bed_id))
     except ValueError as e:
@@ -428,9 +499,14 @@ def get_bed(bed_id: int):
 
 
 @inventory_bp.patch("/beds/<int:bed_id>")
-@admin_required
+@manager_required
 def update_bed(bed_id: int):
     """PATCH /api/inventory/beds/<id>"""
+    from app.extensions import db
+    from app.models.building import Bed
+    b_obj = db.session.get(Bed, bed_id)
+    if b_obj and b_obj.room and b_obj.room.floor:
+        ensure_building_access(b_obj.room.floor.building_id)
     from app.schemas.inventory import BedUpdate
     data, err = _parse_body(BedUpdate)
     if err:
@@ -458,4 +534,9 @@ def inventory_summary():
     Query params: building_id (optional)
     """
     building_id = request.args.get("building_id", type=int)
-    return _ok(svc.get_inventory_summary(building_id=building_id))
+    if building_id is not None:
+        ensure_building_access(building_id)
+    return _ok(svc.get_inventory_summary(
+        building_id=building_id,
+        building_ids=get_assigned_building_ids(current_user),
+    ))

@@ -1,0 +1,317 @@
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-megaphone-fill text-primary me-2"></i>Announcements &amp; Notifications</h4>
+    <p class="text-muted small mb-0">Broadcast announcements to employees or buildings, track read acknowledgements, and review system alerts.</p>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btn-open-announce"
+            data-bs-toggle="modal" data-bs-target="#announceModal">
+      <i class="bi bi-plus-circle me-1"></i>Create Announcement
+    </button>
+    {% if notifications %}
+    <button class="btn btn-outline-secondary btn-sm" id="btn-read-all">
+      <i class="bi bi-check2-all me-1"></i>Mark All Read
+    </button>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Category Filter & View Tabs -->
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+  <ul class="nav nav-pills nav-sm gap-1" id="notifTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active btn-sm py-1 px-3" data-bs-toggle="pill" data-bs-target="#tab-announcements" type="button">
+        <i class="bi bi-megaphone me-1"></i>Announcements <span class="badge bg-light text-dark ms-1">{{ announcements|length }}</span>
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link btn-sm py-1 px-3" data-bs-toggle="pill" data-bs-target="#tab-system" type="button">
+        <i class="bi bi-bell me-1"></i>System Notifications <span class="badge bg-light text-dark ms-1">{{ meta.total }}</span>
+      </button>
+    </li>
+  </ul>
+
+  <form method="GET" class="d-flex align-items-center gap-2">
+    <select name="category" class="form-select form-select-sm" style="width:170px" onchange="this.form.submit()">
+      <option value="">All Categories</option>
+      {% for c in ['general','event','holiday','maintenance','policy','safety','other'] %}
+      <option value="{{ c }}" {% if selected_category == c %}selected{% endif %}>{{ c|capitalize }}</option>
+      {% endfor %}
+    </select>
+  </form>
+</div>
+
+<div class="tab-content">
+  <!-- TAB 1: Announcements -->
+  <div class="tab-pane fade show active" id="tab-announcements">
+    <div class="dw-card p-0 overflow-hidden mb-4">
+      {% if announcements %}
+        {% for a in announcements %}
+        <div class="p-3 border-bottom {% if a.priority == 'urgent' %}bg-danger bg-opacity-10{% endif %}">
+          <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-1">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <span class="badge {% if a.priority == 'urgent' %}bg-danger{% elif a.priority == 'important' %}bg-warning text-dark{% else %}bg-secondary{% endif %} text-capitalize">{{ a.priority }}</span>
+              <span class="badge bg-primary-subtle text-primary border border-primary-subtle text-capitalize">{{ a.category }}</span>
+              <span class="fw-bold small">{{ a.title }}</span>
+              {% if not a.is_published %}
+              <span class="badge bg-info-subtle text-info border border-info-subtle">Scheduled: {{ a.publish_at[:16] }}</span>
+              {% endif %}
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              <span class="text-muted" style="font-size:.72rem">
+                Audience: <strong>{{ a.target_audience|replace('_',' ')|title }}</strong>
+                {% if a.target_building_name %} &bull; {{ a.target_building_name }}{% endif %}
+                {% if a.target_department %} &bull; {{ a.target_department }}{% endif %}
+              </span>
+            </div>
+          </div>
+          <div class="small text-dark mt-1" style="white-space:pre-line">{{ a.message }}</div>
+          {% if a.attachment_path %}
+          <div class="mt-2">
+            <a href="/static/{{ a.attachment_path }}" target="_blank" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:.75rem">
+              <i class="bi bi-paperclip me-1"></i>{{ a.attachment_name or 'View Attachment' }}
+            </a>
+          </div>
+          {% endif %}
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2 pt-2 border-top" style="font-size:.75rem">
+            <div class="d-flex flex-wrap gap-3 text-muted">
+              <span><i class="bi bi-people me-1"></i>Recipients: <strong>{{ a.stats.total_recipients }}</strong></span>
+              <span><i class="bi bi-envelope-check me-1 text-info"></i>Emails Sent: <strong>{{ a.stats.email_sent_count or 0 }}</strong></span>
+              <span><i class="bi bi-eye me-1 text-primary"></i>Read: <strong>{{ a.stats.read_count }}</strong></span>
+              {% if a.require_acknowledgement %}
+              <span><i class="bi bi-check2-circle me-1 text-success"></i>Acknowledged: <strong>{{ a.stats.acknowledged_count }}</strong></span>
+              <span><i class="bi bi-hourglass-split me-1 text-warning"></i>Pending: <strong>{{ a.stats.pending_ack_count }}</strong></span>
+              {% endif %}
+            </div>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 btn-ann-stats" data-id="{{ a.id }}">
+                <i class="bi bi-bar-chart me-1"></i>Stats
+              </button>
+              {% if current_user.role == 'admin' %}
+              <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 btn-ann-del" data-id="{{ a.id }}">
+                <i class="bi bi-trash"></i>
+              </button>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="text-center py-5 text-muted">
+          <i class="bi bi-megaphone" style="font-size:2.5rem;opacity:.2"></i>
+          <p class="mt-2 mb-3 small">No announcements yet. Click below to broadcast an update.</p>
+          <button type="button" class="btn btn-primary btn-sm fw-semibold"
+                  data-bs-toggle="modal" data-bs-target="#announceModal">
+            <i class="bi bi-plus-circle me-1"></i>Create Announcement
+          </button>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- TAB 2: System Notifications -->
+  <div class="tab-pane fade" id="tab-system">
+    <div class="dw-card p-0 overflow-hidden">
+      {% if notifications %}
+        {% for n in notifications %}
+        <div class="notif-item {% if not n.is_read %}unread{% endif %}" data-id="{{ n.id }}">
+          <div class="notif-icon type-{{ n.notif_type }}">
+            {% if n.notif_type == 'allocation' %}<i class="bi bi-house-fill"></i>
+            {% elif n.notif_type == 'maintenance' %}<i class="bi bi-tools"></i>
+            {% elif n.notif_type == 'billing' %}<i class="bi bi-receipt"></i>
+            {% elif n.notif_type in ['document', 'expiry'] %}<i class="bi bi-file-earmark-text"></i>
+            {% elif n.notif_type == 'general' %}<i class="bi bi-megaphone-fill text-primary"></i>
+            {% else %}<i class="bi bi-bell"></i>{% endif %}
+          </div>
+          <div class="flex-grow-1 min-width-0">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <div class="notif-title fw-semibold small {% if not n.is_read %}text-primary{% endif %}">{{ n.title }}</div>
+              <span class="text-muted text-nowrap" style="font-size:.7rem">{{ n.created_at[:16] if n.created_at else '' }}</span>
+            </div>
+            <div class="text-muted small mt-1" style="white-space:pre-line">{{ n.message }}</div>
+            <div class="d-flex align-items-center gap-3 mt-1">
+              {% if n.link_url %}
+              <a href="{{ n.link_url }}" class="text-primary small">View <i class="bi bi-arrow-right ms-1"></i></a>
+              {% endif %}
+              {% if not n.is_read %}
+              <button type="button" class="btn btn-link btn-sm p-0 text-secondary text-decoration-none btn-mark-one" style="font-size:.75rem">
+                <i class="bi bi-check2 me-1"></i>Mark read
+              </button>
+              {% endif %}
+              <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none btn-del-one ms-auto" style="font-size:.75rem" title="Delete notification">
+                <i class="bi bi-trash"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+        {% if meta.pages > 1 %}
+        <div class="p-3 d-flex justify-content-between align-items-center border-top">
+          <span class="text-muted small">Page {{ meta.page }} of {{ meta.pages }}</span>
+          <nav>
+            <ul class="pagination pagination-sm mb-0">
+              {% if meta.has_prev %}<li class="page-item"><a class="page-link" href="?page={{ meta.page-1 }}">‹</a></li>{% endif %}
+              {% if meta.has_next %}<li class="page-item"><a class="page-link" href="?page={{ meta.page+1 }}">›</a></li>{% endif %}
+            </ul>
+          </nav>
+        </div>
+        {% endif %}
+      {% else %}
+      <div class="text-center py-5 text-muted">
+        <i class="bi bi-bell-slash" style="font-size:2.5rem;opacity:.2"></i>
+        <p class="mt-2">No system notifications.</p>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Create Announcement Modal -->
+<div class="modal fade" id="announceModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold">
+          <i class="bi bi-megaphone-fill text-primary me-2"></i>Create Announcement
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body pt-0">
+        <div id="ann-error" class="alert alert-danger d-none small mb-2"></div>
+        <div class="row g-2 mb-2">
+          <div class="col-md-6">
+            <label for="ann-title" class="form-label small fw-semibold">Announcement Title *</label>
+            <input id="ann-title" type="text" class="form-control form-control-sm" maxlength="200"
+                   placeholder="e.g. Scheduled Water Maintenance">
+          </div>
+          <div class="col-md-3">
+            <label for="ann-category" class="form-label small fw-semibold">Category *</label>
+            <select id="ann-category" class="form-select form-select-sm">
+              <option value="general" selected>General</option>
+              <option value="event">Event</option>
+              <option value="holiday">Holiday</option>
+              <option value="maintenance">Maintenance</option>
+              <option value="policy">Policy</option>
+              <option value="safety">Safety</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label for="ann-priority" class="form-label small fw-semibold">Priority *</label>
+            <select id="ann-priority" class="form-select form-select-sm">
+              <option value="normal" selected>Normal</option>
+              <option value="important">Important</option>
+              <option value="urgent">Urgent</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-2">
+          <div class="col-md-4">
+            <label for="ann-audience" class="form-label small fw-semibold">Target Audience *</label>
+            <select id="ann-audience" class="form-select form-select-sm">
+              {% if not is_scoped_manager %}
+              <option value="all_employees">All Employees (Org-wide)</option>
+              <option value="all_residents" selected>All Residents</option>
+              {% endif %}
+              <option value="building" {% if is_scoped_manager %}selected{% endif %}>Specific Building</option>
+              <option value="department">Specific Department</option>
+              <option value="group">Specific Group</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label for="ann-publish" class="form-label small fw-semibold">Publish Date (optional)</label>
+            <input id="ann-publish" type="datetime-local" class="form-control form-control-sm">
+          </div>
+          <div class="col-md-4">
+            <label for="ann-expiry" class="form-label small fw-semibold">Expiry Date (optional)</label>
+            <input id="ann-expiry" type="datetime-local" class="form-control form-control-sm">
+          </div>
+        </div>
+
+        <div class="mb-2 {% if not is_scoped_manager %}d-none{% endif %}" id="ann-building-wrap">
+          <label for="ann-building" class="form-label small fw-semibold">Building *</label>
+          <select id="ann-building" class="form-select form-select-sm">
+            <option value="">Choose building...</option>
+            {% for b in buildings or [] %}
+            <option value="{{ b.id }}">{{ b.building_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-2 d-none" id="ann-dept-wrap">
+          <label for="ann-dept" class="form-label small fw-semibold">Department *</label>
+          <select id="ann-dept" class="form-select form-select-sm">
+            <option value="">Choose department...</option>
+            {% for d in departments or [] %}
+            <option value="{{ d }}">{{ d }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-2 d-none" id="ann-group-wrap">
+          <label for="ann-group" class="form-label small fw-semibold">Select Group Members *</label>
+          <select id="ann-group" class="form-select form-select-sm" multiple size="4">
+            {% for u in recipients or [] %}
+            <option value="{{ u.id }}">{{ u.full_name }} ({{ u.email }} · {{ u.role }})</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="mb-2">
+          <div class="d-flex align-items-center justify-content-between mb-1">
+            <label for="ann-message" class="form-label small fw-semibold mb-0">Message Description *</label>
+            <button type="button" class="dw-voice-btn" id="btn-voice-ann" aria-pressed="false"
+                    title="Dictate announcement using your microphone">
+              <i class="bi bi-mic-fill"></i><span>Voice Input</span>
+            </button>
+          </div>
+          <textarea id="ann-message" class="form-control form-control-sm" rows="4"
+                    placeholder="Write the announcement details..."></textarea>
+          <div id="ann-voice-status" class="dw-voice-status d-none mt-1"></div>
+        </div>
+
+        <div class="row g-2 align-items-center">
+          <div class="col-md-7">
+            <label for="ann-file" class="form-label small fw-semibold mb-1">Attachment (PDF, image, doc — optional)</label>
+            <input id="ann-file" type="file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.doc,.docx">
+            <div id="ann-file-status" class="small text-muted mt-1"></div>
+          </div>
+          <div class="col-md-5 pt-md-3">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="ann-ack">
+              <label class="form-check-label small fw-semibold" for="ann-ack">
+                Acknowledgement Required
+              </label>
+            </div>
+            <div class="form-check mt-1">
+              <input class="form-check-input" type="checkbox" id="ann-send-now" checked>
+              <label class="form-check-label small" for="ann-send-now">
+                Send notification immediately
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btn-send-announce">
+          <i class="bi bi-send-fill me-1"></i>Publish Announcement
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Stats Modal -->
+<div class="modal fade" id="statsModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold"><i class="bi bi-bar-chart-fill text-primary me-2"></i>Delivery &amp; Read Tracking</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body pt-0" id="stats-body">
+        <div class="text-center py-4 text-muted small">Loading...</div>
+      </div>
+    </div>
+  </div>
+</div>

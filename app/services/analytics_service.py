@@ -255,6 +255,21 @@ def manager_stats() -> Dict[str, Any]:
             "check_out_date": str(a.check_out_date) if a.check_out_date else None,
         }
 
+    # Per-building occupancy breakdown
+    buildings = Building.query.filter_by(is_active=True).order_by(Building.building_name).all()
+    building_occ = []
+    for b in buildings:
+        bc = _bed_status_counts(b.id)
+        alloc_c = _active_occupancy_count(b.id)
+        total = bc["total"]
+        pct = round(alloc_c / total * 100) if total > 0 else 0
+        building_occ.append({
+            "id": b.id, "name": b.building_name,
+            "total": total, "occupied": alloc_c,
+            "available": max(total - alloc_c - bc["under_maintenance"] - bc["reserved"], 0),
+            "occupancy_pct": pct,
+        })
+
     return {
         "total_residents":    Employee.query.join(User).filter(User.is_active == True).count(),  # noqa
         "available_beds":     max(total_beds - active_occ - bed_counts["under_maintenance"] - bed_counts["reserved"], 0),
@@ -265,6 +280,7 @@ def manager_stats() -> Dict[str, Any]:
         "open_maintenance":   MaintenanceRequest.query.filter(
                                   MaintenanceRequest.status.in_(["open","assigned","in_progress","reopened"])
                               ).count(),
+        "building_occupancy": building_occ,
         "upcoming_checkouts": [_ser_checkout(a) for a in upcoming],
         "pending_requests_list": [_ser_req(r) for r in pending_reqs],
         "maintenance_queue":  [_ser_maint(m) for m in maint_queue],

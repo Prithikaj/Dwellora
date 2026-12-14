@@ -470,3 +470,322 @@ class TestAIPermissions:
         body = r.get_json()
         assert "assumptions" in body
         assert len(body["assumptions"]) > 0
+
+
+# =========================================================================== #
+# Mandatory RBAC, Building Scope, Session, CLI & Announcement Security Tests   #
+# =========================================================================== #
+
+def _login_as(client, email, password="Test@12345!"):
+    return client.post(
+        "/auth/login",
+        data={"email": email, "password": password},
+        follow_redirects=False,
+    )
+
+
+class TestMandatoryRBACExtended:
+
+    def test_manager_cannot_access_unassigned_building(self, app, ctx):
+        """Test #4: Scoped manager is allowed on assigned building and receives 403 outside."""
+        from flask import g as _flask_g
+        from app.models.building import ManagerBuilding
+
+        _flask_g.pop("_login_user", None)
+        mgr = _make_user(role="manager")
+        b_assigned = _make_building(gender="mixed")
+        b_unassigned = _make_building(gender="mixed")
+        db.session.add(ManagerBuilding(user_id=mgr.id, building_id=b_assigned.id))
+        db.session.commit()
+
+        c = app.test_client()
+        lr = _login_as(c, mgr.email)
+        assert lr.status_code == 302
+
+        _flask_g.pop("_login_user", None)
+        assert c.get(f"/api/inventory/buildings/{b_assigned.id}").status_code == 200
+        assert c.get(f"/api/inventory/buildings/{b_unassigned.id}").status_code == 403
+        assert c.get(f"/api/explorer/buildings/{b_unassigned.id}").status_code == 403
+
+        # Scoped manager also gets 403 when trying to announce to an unassigned building
+        r_ann = c.post(
+            "/api/announcements",
+            json={
+                "title": "Blocked Scope Notice",
+                "message": "Should not reach unassigned building.",
+                "category": "general",
+                "priority": "normal",
+                "target_audience": "building",
+                "target_building_id": b_unassigned.id,
+                "send_now": True,
+            },
+        )
+        assert r_ann.status_code == 403
+
+        ManagerBuilding.query.filter_by(user_id=mgr.id).delete()
+        db.session.commit()
+        _cleanup(b_assigned, b_unassigned, mgr)
+
+    def test_resident_idor_blocked_on_statements_and_requests(self, app, ctx):
+        """Test #5: Resident cannot view another resident's statement or allocation request."""
+        from app.models.billing import Statement
+        from app.models.allocation import AllocationRequest
+        from decimal import Decimal
+
+        u1 = _make_user(role="resident")
+        e1 = _make_employee(u1, gender="male")
+        u2 = _make_user(role="resident")
+        e2 = _make_employee(u2, gender="male")
+
+        stmt2 = Statement(
+            employee_id=e2.id,
+            billing_year=2025,
+            billing_month=11,
+            period_start=date(2025, 11, 1),
+            period_end=date(2025, 11, 30),
+            total_rent=Decimal("500.00"),
+            total_charges=Decimal("0.00"),
+            total_deductions=Decimal("0.00"),
+            net_payable=Decimal("500.00"),
+            status="issued",
+        )
+        req2 = AllocationRequest(
+            employee_id=e2.id,
+            requested_room_type="single",
+            status="pending",
+        )
+        db.session.add_all([stmt2, req2])
+        db.session.commit()
+
+        c1 = app.test_client()
+        _login_as(c1, u1.email)
+
+        assert c1.get(f"/api/billing/statements/{stmt2.id}").status_code == 403
+        assert c1.get(f"/api/allocation-requests/{req2.id}").status_code == 403
+
+        _cleanup(stmt2, req2, e1, e2, u1, u2)
+
+    def test_resident_cannot_self_assign_or_escalate_role(self, app, ctx, resident_client):
+        """Test #6: Self-registration cannot set admin/manager role and resident cannot call role change."""
+        from flask import g as _flask_g
+
+        _flask_g.pop("_login_user", None)
+        c = app.test_client()
+        u_emp = _make_user(role="resident")
+        e_emp = _make_employee(u_emp)
+        emp_code = e_emp.employee_code
+
+        r_reg = c.post(
+            "/auth/register",
+            data={
+                "full_name": "Attacker User",
+                "email": f"attacker_{emp_code.lower()}@t.com",
+                "employee_code": emp_code,
+                "password": "Test@12345!",
+                "confirm_password": "Test@12345!",
+                "role": "admin",
+            },
+            follow_redirects=False,
+        )
+        assert r_reg.status_code == 403
+
+        _flask_g.pop("_login_user", None)
+        r_role = resident_client.post(
+            f"/admin/users/{u_emp.id}/role",
+            data={"role": "admin"},
+            follow_redirects=False,
+        )
+        assert r_role.status_code == 403
+
+        _cleanup(e_emp, u_emp)
+
+    def test_deactivated_account_loses_active_session(self, app, ctx):
+        """Test #8: Deactivated account cannot continue using existing authenticated session."""
+        from flask import g as _flask_g
+
+        _flask_g.pop("_login_user", None)
+        u = _make_user(role="resident")
+        e = _make_employee(u)
+
+        c = app.test_client()
+        assert _login_as(c, u.email).status_code == 302
+        assert c.get("/api/notifications").status_code == 200
+
+        # Deactivate user in DB while cookie remains in client
+        u_db = db.session.get(User, u.id)
+        u_db.is_active = False
+        db.session.commit()
+        _flask_g.pop("_login_user", None)
+
+        r_api = c.get("/api/notifications")
+        assert r_api.status_code == 401
+        _flask_g.pop("_login_user", None)
+        r_page = c.get("/resident/dashboard", follow_redirects=False)
+        assert r_page.status_code == 302
+        assert "/auth/login" in r_page.headers.get("Location", "")
+
+        _cleanup(e, u)
+
+    def test_create_admin_cli_bootstrap_and_building_delete_safeguard(self, app, ctx, admin_client):
+        """Admin CLI bootstrap enforces one-time guard unless --force, and building delete blocks when floors exist."""
+        import uuid as _uuid
+        from flask import g as _flask_g
+
+        tag = _uuid.uuid4().hex[:8]
+        email = f"cli_admin_{tag}@t.com"
+        runner = app.test_cli_runner()
+
+        # Without --force when seeded admin already exists -> blocked (exit_code 1)
+        res_guard = runner.invoke(
+            args=[
+                "create-admin",
+                "--email", email,
+                "--name", "CLI Bootstrap Admin",
+                "--password", "Admin@12345!",
+            ]
+        )
+        assert res_guard.exit_code == 1
+
+        # With --force -> succeeds and creates active admin
+        res = runner.invoke(
+            args=[
+                "create-admin",
+                "--email", email,
+                "--name", "CLI Bootstrap Admin",
+                "--password", "Admin@12345!",
+                "--force",
+            ]
+        )
+        assert res.exit_code == 0
+        created = User.query.filter_by(email=email).first()
+        assert created is not None
+        assert created.role == "admin"
+        assert created.is_active is True
+
+        # Building delete safeguard: 409 when building has floors, 200 when empty
+        _flask_g.pop("_login_user", None)
+        b_full, f_full, rm_full, bed_full = _stack()
+        b_empty = _make_building()
+        r_block = admin_client.delete(f"/api/inventory/buildings/{b_full.id}")
+        assert r_block.status_code == 409
+        r_ok = admin_client.delete(f"/api/inventory/buildings/{b_empty.id}")
+        assert r_ok.status_code == 200
+
+        _cleanup(b_full, created)
+
+
+class TestAnnouncementsRBACAndWorkflow:
+
+    def test_announcement_permissions_audience_and_ack_tracking(
+        self, app, ctx, admin_client
+    ):
+        from flask import g as _flask_g
+        from app.models.building import ManagerBuilding
+        from app.models.announcement import Announcement, AnnouncementReceipt
+
+        # Setup: 2 residents (one in B1, one in B2) + 1 scoped manager (B1 only) + 1 HR resident with can_announce
+        b1, f1, rm1, bed1 = _stack()
+        b2, f2, rm2, bed2 = _stack()
+
+        mgr = _make_user(role="manager")
+        db.session.add(ManagerBuilding(user_id=mgr.id, building_id=b1.id))
+
+        res_plain = _make_user(role="resident")
+        emp_plain = _make_employee(res_plain)
+        emp_plain.department = "Operations"
+
+        res_hr = _make_user(role="resident")
+        emp_hr = _make_employee(res_hr)
+        emp_hr.department = "HR"
+        db.session.commit()
+
+        # Plain resident cannot create announcements
+        _flask_g.pop("_login_user", None)
+        c_plain = app.test_client()
+        _login_as(c_plain, res_plain.email)
+        r_forbid = c_plain.post(
+            "/api/announcements",
+            json={
+                "title": "Unauthorized Broadcast",
+                "message": "Residents cannot send announcements by default.",
+                "category": "general",
+                "priority": "normal",
+                "target_audience": "all_residents",
+                "send_now": True,
+            },
+        )
+        assert r_forbid.status_code == 403
+
+        # Admin grants can_announce to res_hr via permissions endpoint
+        _flask_g.pop("_login_user", None)
+        r_grant = admin_client.post(
+            f"/admin/users/{res_hr.id}/permissions",
+            data={"can_announce": "on"},
+            follow_redirects=False,
+        )
+        assert r_grant.status_code == 302
+        db.session.expire_all()
+        assert db.session.get(User, res_hr.id).can_announce is True
+
+        # Authorized HR user creates an urgent announcement requiring acknowledgement
+        _flask_g.pop("_login_user", None)
+        c_hr = app.test_client()
+        _login_as(c_hr, res_hr.email)
+        r_create = c_hr.post(
+            "/api/announcements",
+            json={
+                "title": "Mandatory Fire Drill",
+                "message": "Please acknowledge receipt before 5 PM.",
+                "category": "safety",
+                "priority": "urgent",
+                "target_audience": "all_residents",
+                "require_acknowledgement": True,
+                "send_now": True,
+            },
+        )
+        assert r_create.status_code == 201
+        ann_payload = r_create.get_json()
+        ann_id = ann_payload.get("id") or ann_payload["announcement"]["id"]
+
+        # Plain resident receives it, marks read, then acknowledges
+        _flask_g.pop("_login_user", None)
+        r_list = c_plain.get("/api/announcements")
+        assert r_list.status_code == 200
+        ids = [a["id"] for a in r_list.get_json()["announcements"]]
+        assert ann_id in ids
+
+        assert c_plain.post(f"/api/announcements/{ann_id}/read").status_code == 200
+        assert c_plain.post(f"/api/announcements/{ann_id}/acknowledge").status_code == 200
+
+        # Admin checks read & ack stats; manager cannot delete admin/HR announcement
+        _flask_g.pop("_login_user", None)
+        r_stats = admin_client.get(f"/api/announcements/{ann_id}/stats")
+        assert r_stats.status_code == 200
+        stats = r_stats.get_json()["stats"]
+        assert stats["total_recipients"] >= 2
+        assert stats["read_count"] >= 1
+        assert stats["acknowledged_count"] >= 1
+
+        _flask_g.pop("_login_user", None)
+        c_mgr = app.test_client()
+        _login_as(c_mgr, mgr.email)
+        assert c_mgr.delete(f"/api/announcements/{ann_id}").status_code == 403
+
+        # Attachment upload rejects dangerous extensions (.exe)
+        import io
+        _flask_g.pop("_login_user", None)
+        r_bad_upload = admin_client.post(
+            "/api/announcements/upload",
+            data={"file": (io.BytesIO(b"MZ"), "malware.exe")},
+            content_type="multipart/form-data",
+        )
+        assert r_bad_upload.status_code == 400
+
+        # Cleanup
+        _flask_g.pop("_login_user", None)
+        assert admin_client.delete(f"/api/announcements/{ann_id}").status_code == 200
+        ManagerBuilding.query.filter_by(user_id=mgr.id).delete()
+        AnnouncementReceipt.query.filter_by(announcement_id=ann_id).delete()
+        db.session.commit()
+        _cleanup(emp_plain, emp_hr, res_plain, res_hr, mgr, b1, b2)
+

@@ -44,6 +44,52 @@
         </tbody>
       </table>
 
+      <!-- Change role -->
+      <form method="POST" action="{{ url_for('admin.update_user_role', user_id=user.id) }}" class="mb-3 pt-2 border-top">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="form-label small fw-semibold mb-1">Portal Role &amp; Access</label>
+        <div class="input-group input-group-sm">
+          <select name="role" class="form-select form-select-sm" {% if user.id == current_user.id %}disabled{% endif %}>
+            <option value="resident" {% if user.role == 'resident' %}selected{% endif %}>Resident</option>
+            <option value="manager" {% if user.role == 'manager' %}selected{% endif %}>Manager</option>
+            <option value="admin" {% if user.role == 'admin' %}selected{% endif %}>Admin</option>
+          </select>
+          <button type="submit" class="btn btn-outline-primary btn-sm" {% if user.id == current_user.id %}disabled{% endif %}>
+            Update Role
+          </button>
+        </div>
+      </form>
+
+      <!-- Granular permissions (can_announce + building assignments) -->
+      <form method="POST" action="{{ url_for('admin.update_user_permissions', user_id=user.id) }}" class="mb-3 pt-2 border-top">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="form-label small fw-semibold mb-1">Permissions &amp; Scope</label>
+        <div class="form-check form-switch mb-2">
+          <input class="form-check-input" type="checkbox" id="perm-announce" name="can_announce" value="1"
+                 {% if user.can_announce %}checked{% endif %}>
+          <label class="form-check-label small" for="perm-announce">
+            Allow Broadcasting Announcements (HR / Staff)
+          </label>
+        </div>
+        {% if user.role == 'manager' and buildings %}
+        <div class="mb-2">
+          <div class="text-muted mb-1" style="font-size:.73rem">
+            Assigned Buildings (leave all unchecked for unrestricted, or check specific buildings):
+          </div>
+          <div class="border rounded p-2" style="max-height:130px;overflow-y:auto">
+            {% for b in buildings %}
+            <div class="form-check mb-1">
+              <input class="form-check-input" type="checkbox" name="building_ids" value="{{ b.id }}"
+                     id="mgr-b-{{ b.id }}" {% if b.id in (assigned_bids or set()) %}checked{% endif %}>
+              <label class="form-check-label small" for="mgr-b-{{ b.id }}">{{ b.building_name }}</label>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+        <button type="submit" class="btn btn-outline-secondary btn-sm w-100">Save Permissions</button>
+      </form>
+
       <!-- Toggle active / deactivate -->
       <form method="POST" action="{{ url_for('admin.toggle_user_active', user_id=user.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -62,12 +108,68 @@
   </div>
 
   <div class="col-lg-7">
+    <!-- Edit User Details -->
+    <div class="dw-card p-4 mb-3">
+      <h6 class="fw-bold mb-3"><i class="bi bi-pencil-square me-2 text-primary"></i>Edit Account Details</h6>
+      <form method="POST" action="{{ url_for('admin.edit_user_view', user_id=user.id) }}" class="row g-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Full Name *</label>
+          <input name="full_name" class="form-control form-control-sm" value="{{ user.full_name }}" required>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Email Address *</label>
+          <input name="email" type="email" class="form-control form-control-sm" value="{{ user.email }}" required>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Reset Password <span class="text-muted fw-normal">(optional)</span></label>
+          <input name="new_password" type="password" class="form-control form-control-sm" minlength="8"
+                 placeholder="Leave blank to keep current password">
+        </div>
+        {% if user.employee %}
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Employee Code *</label>
+          <input name="employee_code" class="form-control form-control-sm" value="{{ user.employee.employee_code }}" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Department</label>
+          <input name="department" class="form-control form-control-sm" value="{{ user.employee.department or '' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Designation</label>
+          <input name="designation" class="form-control form-control-sm" value="{{ user.employee.designation or '' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Worksite</label>
+          <input name="worksite" class="form-control form-control-sm" value="{{ user.employee.worksite or '' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Phone (SMS)</label>
+          <input name="phone" class="form-control form-control-sm" value="{{ user.employee.phone or '' }}" placeholder="+919876543210">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Gender</label>
+          <select name="gender" class="form-select form-select-sm">
+            <option value="male" {% if user.employee.gender == 'male' %}selected{% endif %}>Male</option>
+            <option value="female" {% if user.employee.gender == 'female' %}selected{% endif %}>Female</option>
+          </select>
+        </div>
+        {% endif %}
+        <div class="col-12 mt-2">
+          <button type="submit" class="btn btn-primary btn-sm fw-semibold">
+            <i class="bi bi-check2-circle me-1"></i>Save Changes
+          </button>
+        </div>
+      </form>
+    </div>
+
     {% if user.employee %}
     <div class="dw-card p-4">
       <h6 class="fw-bold mb-3"><i class="bi bi-person-badge me-2 text-primary"></i>Employee Profile</h6>
       <table class="table table-sm table-borderless">
         <tbody>
           <tr><th class="text-muted small fw-normal" style="width:40%">Employee Code</th><td class="small fw-semibold">{{ user.employee.employee_code }}</td></tr>
+          <tr><th class="text-muted small fw-normal">Phone</th><td class="small">{{ user.employee.phone or '—' }}</td></tr>
           <tr><th class="text-muted small fw-normal">Department</th><td class="small">{{ user.employee.department or '—' }}</td></tr>
           <tr><th class="text-muted small fw-normal">Designation</th><td class="small">{{ user.employee.designation or '—' }}</td></tr>
           <tr><th class="text-muted small fw-normal">Worksite</th><td class="small">{{ user.employee.worksite or '—' }}</td></tr>
@@ -77,9 +179,41 @@
       </table>
     </div>
     {% else %}
-    <div class="dw-card p-4 text-center text-muted">
-      <i class="bi bi-person-badge fs-2 d-block mb-2 opacity-25"></i>
-      <p class="small mb-0">No employee profile linked to this account.</p>
+    <div class="dw-card p-4">
+      <div class="d-flex align-items-center gap-2 mb-2">
+        <i class="bi bi-person-badge fs-4 text-muted"></i>
+        <div>
+          <h6 class="fw-bold mb-0">No Employee Profile Linked</h6>
+          <p class="text-muted small mb-0">Resident accounts need an employee profile to request beds or raise maintenance.</p>
+        </div>
+      </div>
+      <form method="POST" action="{{ url_for('admin.link_employee_profile', user_id=user.id) }}" class="row g-2 mt-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Employee Code *</label>
+          <input name="employee_code" class="form-control form-control-sm" placeholder="e.g. EMP-101" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Gender *</label>
+          <select name="gender" class="form-select form-select-sm">
+            <option value="male">Male</option>
+            <option value="female">Female</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Department</label>
+          <input name="department" class="form-control form-control-sm" placeholder="e.g. Engineering">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Worksite</label>
+          <input name="worksite" class="form-control form-control-sm" placeholder="e.g. Site A">
+        </div>
+        <div class="col-md-6 d-flex align-items-end">
+          <button type="submit" class="btn btn-primary btn-sm">
+            <i class="bi bi-link-45deg me-1"></i>Link Employee Profile
+          </button>
+        </div>
+      </form>
     </div>
     {% endif %}
   </div>

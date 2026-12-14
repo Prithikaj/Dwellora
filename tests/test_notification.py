@@ -194,3 +194,154 @@ class TestNotificationAPI:
     def test_notification_sidebar_manager(self, manager_client):
         r = manager_client.get("/manager/dashboard")
         assert b"Notifications" in r.data
+
+    def test_admin_and_manager_create_announcement_pages(self, app, ctx):
+        from flask import g as _flask_g
+
+        def _login_client(email, pwd):
+            _flask_g.pop("_login_user", None)
+            c = app.test_client()
+            c.post("/auth/login", data={"email": email, "password": pwd}, follow_redirects=False)
+            _flask_g.pop("_login_user", None)
+            return c
+
+        c_admin = _login_client("admin@dwellora.local", "Admin@1234!")
+        r_admin = c_admin.get("/admin/notifications")
+        assert r_admin.status_code == 200
+        assert b"Create Announcement" in r_admin.data
+        assert b"adminSidebar" in r_admin.data
+
+        c_mgr = _login_client("manager@dwellora.local", "Manager@1234!")
+        r_mgr = c_mgr.get("/manager/notifications")
+        assert r_mgr.status_code == 200
+        assert b"Create Announcement" in r_mgr.data
+        assert b"managerSidebar" in r_mgr.data
+
+        _flask_g.pop("_login_user", None)
+        assert c_mgr.get("/admin/notifications").status_code == 403
+
+        c_res = _login_client("carlos.reyes@dwellora.local", "Resident@1234!")
+        _flask_g.pop("_login_user", None)
+        assert c_res.get("/admin/notifications").status_code == 403
+
+    def test_general_announcement_delivers_in_app_and_email(self, app, ctx):
+        from unittest.mock import patch
+        from flask import g as _flask_g
+        from app.models.announcement import Announcement, AnnouncementReceipt
+
+        u_res = _make_user("resident")
+        e_res = _make_employee(u_res)
+        db.session.commit()
+
+        _flask_g.pop("_login_user", None)
+        c_admin = app.test_client()
+        c_admin.post("/auth/login", data={"email": "admin@dwellora.local", "password": "Admin@1234!"})
+        _flask_g.pop("_login_user", None)
+
+        email_calls = []
+
+        def _fake_batch(messages):
+            email_calls.extend(messages)
+            return {m["to"].lower(): True for m in messages}
+
+        with patch("app.services.notification_service.send_email_batch", side_effect=_fake_batch):
+            r = c_admin.post(
+                "/api/announcements",
+                json={
+                    "title": "Water Tank Cleaning",
+                    "message": "Water will be off between 2 PM and 4 PM today.",
+                    "category": "general",
+                    "priority": "important",
+                    "target_audience": "all_residents",
+                    "send_now": True,
+                },
+            )
+        assert r.status_code == 201
+        ann = r.get_json()
+        assert ann["stats"]["email_sent_count"] >= 1
+        matched = [m for m in email_calls if m["to"] == u_res.email]
+        assert len(matched) == 1
+        assert "Water Tank Cleaning" in matched[0]["subject"]
+        assert "Water will be off between 2 PM and 4 PM today." in matched[0]["text"]
+        assert "IMPORTANT" in matched[0]["text"]
+        assert "Water will be off between 2 PM and 4 PM today." in (matched[0]["html"] or "")
+
+        # Resident sees it on /resident/notifications and /resident/dashboard
+        _flask_g.pop("_login_user", None)
+        c_res = app.test_client()
+        c_res.post("/auth/login", data={"email": u_res.email, "password": "Test@12345!"})
+        _flask_g.pop("_login_user", None)
+        r_notif = c_res.get("/resident/notifications")
+        assert r_notif.status_code == 200
+        assert b"Water Tank Cleaning" in r_notif.data
+
+        _flask_g.pop("_login_user", None)
+        r_dash = c_res.get("/resident/dashboard")
+        assert r_dash.status_code == 200
+        assert b"Water Tank Cleaning" in r_dash.data
+
+        # Cleanup
+        AnnouncementReceipt.query.filter_by(announcement_id=ann["id"]).delete()
+        Notification.query.filter_by(user_id=u_res.id).delete()
+        ann_obj = db.session.get(Announcement, ann["id"])
+        _cleanup(ann_obj, e_res, u_res)
+
+    def test_gmail_smtp_send_email_with_mocked_smtp(self, app, monkeypatch):
+        import smtplib
+
+        sent_msgs = []
+        events = []
+
+        class _FakeSMTP:
+            def __init__(self, host, port, timeout=15):
+                events.append(("init", host, port))
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def ehlo(self):
+                events.append(("ehlo",))
+            def starttls(self):
+                events.append(("starttls",))
+            def login(self, user, password):
+                events.append(("login", user, password))
+            def send_message(self, msg):
+                sent_msgs.append(msg)
+
+        monkeypatch.setenv("EMAIL_PROVIDER", "gmail")
+        monkeypatch.setenv("SMTP_HOST", "smtp.gmail.com")
+        monkeypatch.setenv("SMTP_PORT", "587")
+        monkeypatch.setenv("SMTP_USER", "housing@dwellora.test")
+        monkeypatch.setenv("SMTP_APP_PASSWORD", "abcd efgh ijkl mnop")
+        monkeypatch.setenv("SMTP_FROM_NAME", "dwellora Team")
+        monkeypatch.setattr(smtplib, "SMTP", _FakeSMTP)
+
+        with app.app_context():
+            monkeypatch.setitem(app.config, "TESTING", False)
+            results = nsvc.send_email_batch([
+                {
+                    "to": "resident1@dwellora.test",
+                    "subject": "[dwellora] Fire Drill Notice",
+                    "text": "Building: Building A\nFire drill tomorrow at 10 AM.",
+                    "html": "<p>Building: Building A<br>Fire drill tomorrow at 10 AM.</p>",
+                },
+                {
+                    "to": "resident2@dwellora.test",
+                    "subject": "[dwellora] Fire Drill Notice",
+                    "text": "Building: Building B\nFire drill tomorrow at 10 AM.",
+                    "html": "<p>Building: Building B<br>Fire drill tomorrow at 10 AM.</p>",
+                },
+            ])
+
+        assert results == {
+            "resident1@dwellora.test": True,
+            "resident2@dwellora.test": True,
+        }
+        assert ("init", "smtp.gmail.com", 587) in events
+        assert ("starttls",) in events
+        # Spaces stripped from 16-char Google App Password; single SMTP login for the batch
+        assert events.count(("login", "housing@dwellora.test", "abcdefghijklmnop")) == 1
+        assert len(sent_msgs) == 2
+        assert sent_msgs[0]["Subject"] == "[dwellora] Fire Drill Notice"
+        assert "Building A" in sent_msgs[0].get_body(preferencelist=("plain",)).get_content()
+        assert "Building A" in sent_msgs[0].get_body(preferencelist=("html",)).get_content()

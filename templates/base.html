@@ -171,34 +171,12 @@
   <!-- Bootstrap 5.3 JS bundle (includes Popper) -->
   <script
     src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
-    integrity="sha384-YvpcrYf0tY3lHB60NNkmXc4s9bIOgUxi8T/jzmLYG03tS/F5JKVE35bEBFxDTVpx"
+    integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
     crossorigin="anonymous"
   ></script>
 
-  <!-- dwellora global JS -->
+  <!-- dwellora global JS (includes CSRF fetch interceptor) -->
   <script src="{{ url_for('static', filename='js/dwellora.js') }}"></script>
-
-  <!-- Global fetch() interceptor — adds X-CSRFToken to every POST/PATCH/DELETE -->
-  <script>
-  (function() {
-    const _csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-    const _origFetch = window.fetch;
-    window.fetch = function(url, options) {
-      options = options || {};
-      const method = (options.method || 'GET').toUpperCase();
-      if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) {
-        options.headers = options.headers || {};
-        // Add CSRF token (Flask-WTF reads X-CSRFToken header)
-        options.headers['X-CSRFToken'] = _csrfToken;
-        // Ensure Content-Type for JSON bodies
-        if (options.body && typeof options.body === 'string' && !options.headers['Content-Type']) {
-          options.headers['Content-Type'] = 'application/json';
-        }
-      }
-      return _origFetch(url, options);
-    };
-  })();
-  </script>
 
   {% block extra_js %}{% endblock %}
 </body>

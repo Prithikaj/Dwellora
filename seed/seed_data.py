@@ -349,9 +349,9 @@ def seed():
         # ------------------------------------------------------------------ #
         # 10. Technicians                                                      #
         # ------------------------------------------------------------------ #
-        tech1 = Technician(full_name="Raj Kumar",      phone="+971-55-1000001", email="raj@dwellora.local",   speciality="electrical, plumbing", is_active=True)
-        tech2 = Technician(full_name="Ali Hassan",     phone="+971-55-1000002", email="ali@dwellora.local",   speciality="hvac, structural",     is_active=True)
-        tech3 = Technician(full_name="Pedro Santos",   phone="+971-55-1000003", email="pedro@dwellora.local", speciality="appliance, furniture",  is_active=True)
+        tech1 = Technician(full_name="Raj Kumar",      phone="+971-55-1000001", email="raj@dwellora.local",   speciality="electrical, plumbing", assigned_buildings="Building A, Building B", availability_status="available", is_active=True)
+        tech2 = Technician(full_name="Ali Hassan",     phone="+971-55-1000002", email="ali@dwellora.local",   speciality="hvac, structural",     assigned_buildings="Building A, Building C", availability_status="busy",      is_active=True)
+        tech3 = Technician(full_name="Pedro Santos",   phone="+971-55-1000003", email="pedro@dwellora.local", speciality="appliance, furniture",  assigned_buildings="Building B, Building C", availability_status="available", is_active=True)
         db.session.add_all([tech1, tech2, tech3])
         db.session.flush()
 

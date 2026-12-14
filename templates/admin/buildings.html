@@ -1,0 +1,464 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Buildings &amp; Rooms{% endblock %}
+
+{% block admin_content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-buildings-fill text-primary me-2"></i>Buildings &amp; Rooms</h4>
+    <p class="text-muted small mb-0">Manage properties, floors, rooms, and bed inventory.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('explorer.explorer_page') }}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-map me-1"></i>Space Explorer
+    </a>
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createBuildingModal">
+      <i class="bi bi-plus-circle me-1"></i>Add New Building
+    </button>
+  </div>
+</div>
+
+<div id="inv-alert" class="alert d-none small mb-3"></div>
+
+<div class="row g-3" id="buildings-grid">
+  <div class="col-12 text-center py-5 text-muted">
+    <div class="dw-spinner mb-2"></div>
+    <div class="small">Loading properties…</div>
+  </div>
+</div>
+
+<!-- Create Building Modal -->
+<div class="modal fade" id="createBuildingModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="bi bi-building-add text-primary me-2"></i>New Building</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <form id="create-bldg-form">
+        <div class="modal-body">
+          <div id="cb-err" class="alert alert-danger d-none small mb-3"></div>
+          <div class="row g-2 mb-2">
+            <div class="col-8">
+              <label class="form-label small fw-semibold required-star">Building Name</label>
+              <input name="building_name" class="form-control form-control-sm" required placeholder="e.g. Green Residency">
+            </div>
+            <div class="col-4">
+              <label class="form-label small fw-semibold">Building Code</label>
+              <input name="building_code" class="form-control form-control-sm" placeholder="BLD-004">
+            </div>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-4">
+              <label class="form-label small fw-semibold">Type</label>
+              <select name="building_type" class="form-select form-select-sm">
+                <option value="Mixed">Mixed</option>
+                <option value="Men's">Men's</option>
+                <option value="Women's">Women's</option>
+              </select>
+            </div>
+            <div class="col-4">
+              <label class="form-label small fw-semibold required-star">Gender Policy</label>
+              <select name="gender_policy" class="form-select form-select-sm" required>
+                <option value="mixed">Mixed</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+              </select>
+            </div>
+            <div class="col-4">
+              <label class="form-label small fw-semibold">Worksite</label>
+              <input name="worksite" class="form-control form-control-sm" placeholder="e.g. Site A">
+            </div>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-4">
+              <label class="form-label small fw-semibold">Total Floors</label>
+              <input name="total_floors" type="number" min="1" class="form-control form-control-sm" placeholder="4">
+            </div>
+            <div class="col-4">
+              <label class="form-label small fw-semibold">Capacity (beds)</label>
+              <input name="capacity" type="number" min="1" class="form-control form-control-sm" placeholder="120">
+            </div>
+            <div class="col-4">
+              <label class="form-label small fw-semibold">Status</label>
+              <select name="is_active" class="form-select form-select-sm">
+                <option value="true" selected>Active</option>
+                <option value="false">Inactive</option>
+              </select>
+            </div>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Amenities</label>
+            <input name="amenities" class="form-control form-control-sm" placeholder="Wi-Fi, Laundry, Parking">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Address</label>
+            <input name="address" class="form-control form-control-sm" placeholder="Street / zone address">
+          </div>
+          <div>
+            <label class="form-label small fw-semibold">Description</label>
+            <textarea name="description" class="form-control form-control-sm" rows="2"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="cb-submit">Create Building</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Manage Building (Floors & Rooms) Modal -->
+<div class="modal fade" id="manageBuildingModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold" id="mb-title">Manage Building</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div id="mb-err" class="alert alert-danger d-none small mb-3"></div>
+        <input type="hidden" id="mb-bldg-id">
+
+        <!-- Add Floor -->
+        <div class="p-3 rounded bg-light border mb-3">
+          <div class="fw-semibold small mb-2"><i class="bi bi-layers me-1 text-primary"></i>Add Floor</div>
+          <div class="row g-2 align-items-end">
+            <div class="col-3">
+              <label class="form-label small mb-1">Floor #</label>
+              <input type="number" id="af-num" class="form-control form-control-sm" value="0">
+            </div>
+            <div class="col-6">
+              <label class="form-label small mb-1">Floor Name</label>
+              <input type="text" id="af-name" class="form-control form-control-sm" placeholder="e.g. Ground Floor">
+            </div>
+            <div class="col-3">
+              <button type="button" class="btn btn-primary btn-sm w-100" id="btn-add-floor">Add Floor</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Add Room -->
+        <div class="p-3 rounded bg-light border mb-3">
+          <div class="fw-semibold small mb-2"><i class="bi bi-door-open me-1 text-success"></i>Add Room (auto-creates beds)</div>
+          <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+              <label class="form-label small mb-1">Floor</label>
+              <select id="ar-floor" class="form-select form-select-sm"></select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small mb-1">Room #</label>
+              <input type="text" id="ar-num" class="form-control form-control-sm" placeholder="e.g. 101">
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small mb-1">Type</label>
+              <select id="ar-type" class="form-select form-select-sm">
+                <option value="single">Single</option>
+                <option value="double" selected>Double</option>
+                <option value="triple">Triple</option>
+                <option value="quad">Quad</option>
+                <option value="dormitory">Dormitory</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small mb-1">Capacity</label>
+              <input type="number" id="ar-cap" class="form-control form-control-sm" value="2" min="1" max="20">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small mb-1">Monthly Rent</label>
+              <input type="number" id="ar-rent" class="form-control form-control-sm" value="900" min="0" step="10">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small mb-1">Gender</label>
+              <select id="ar-gender" class="form-select form-select-sm">
+                <option value="mixed">Mixed</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small mb-1">Amenities (comma-separated)</label>
+              <input type="text" id="ar-amenities" class="form-control form-control-sm" placeholder="wifi, ac, locker">
+            </div>
+            <div class="col-md-3">
+              <button type="button" class="btn btn-success btn-sm w-100" id="btn-add-room">Create Room</button>
+            </div>
+          </div>
+        </div>
+
+        <h6 class="fw-bold small text-muted mb-2">Existing Floors &amp; Rooms</h6>
+        <div id="mb-floors-list" class="small"></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function loadBuildings() {
+  const grid = document.getElementById('buildings-grid');
+  try {
+    const r = await fetch('/api/inventory/buildings?per_page=100');
+    const data = await r.json();
+    const bldgs = data.buildings || [];
+    if (!bldgs.length) {
+      grid.innerHTML = `<div class="col-12 dw-empty"><i class="bi bi-buildings"></i><span>No buildings yet. Create your first building.</span></div>`;
+      return;
+    }
+    grid.innerHTML = bldgs.map(b => `
+      <div class="col-md-6 col-xl-4">
+        <div class="dw-card p-3 h-100 d-flex flex-column">
+          <div class="d-flex justify-content-between align-items-start mb-2">
+            <div>
+              <div class="fw-bold">${DWUtil.esc(b.building_name)} ${b.building_code ? `<span class="text-muted fw-normal small">(${DWUtil.esc(b.building_code)})</span>` : ''}</div>
+              <div class="text-muted small">${DWUtil.esc(b.address || 'No address')}</div>
+            </div>
+            <span class="badge ${b.is_active ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle'}">
+              ${b.is_active ? 'Active' : 'Inactive'}
+            </span>
+          </div>
+          <div class="small text-muted mb-2">
+            ${b.floor_count || 0} floors &bull; ${b.room_count || 0} rooms &bull; ${b.bed_count || 0} beds
+          </div>
+          <div class="d-flex flex-wrap gap-1 mb-2">
+            ${b.worksite ? `<span class="badge bg-primary-subtle text-primary border">${DWUtil.esc(b.worksite)}</span>` : ''}
+            <span class="badge bg-secondary-subtle text-secondary border text-capitalize">Gender: ${DWUtil.esc(b.gender_policy)}</span>
+            ${(b.assigned_managers || []).length
+              ? `<span class="badge bg-info-subtle text-info border">Manager: ${DWUtil.esc(b.assigned_managers.map(m => m.full_name).join(', '))}</span>`
+              : `<span class="badge bg-light text-muted border">Manager: Unassigned</span>`}
+          </div>
+          ${b.description ? `<p class="text-muted small mb-3">${DWUtil.esc(b.description)}</p>` : ''}
+          <div class="mt-auto d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-outline-primary flex-grow-1 btn-manage-bldg"
+                    data-id="${b.id}" data-name="${DWUtil.esc(b.building_name).replace(/"/g, '&quot;')}">
+              <i class="bi bi-gear me-1"></i>Floors &amp; Rooms
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary btn-assign-mgr"
+                    data-id="${b.id}" data-name="${DWUtil.esc(b.building_name).replace(/"/g, '&quot;')}"
+                    data-mgrs="${(b.assigned_managers || []).map(m => m.id).join(',')}" title="Assign Managers">
+              <i class="bi bi-person-gear"></i>
+            </button>
+            ${b.is_active ? `
+            <button type="button" class="btn btn-sm btn-outline-danger btn-deact-bldg" data-id="${b.id}" title="Deactivate">
+              <i class="bi bi-slash-circle"></i>
+            </button>` : ''}
+          </div>
+        </div>
+      </div>
+    `).join('');
+
+    grid.querySelectorAll('.btn-manage-bldg').forEach(btn => {
+      btn.addEventListener('click', () => openManageBuilding(parseInt(btn.dataset.id, 10), btn.dataset.name));
+    });
+    grid.querySelectorAll('.btn-assign-mgr').forEach(btn => {
+      btn.addEventListener('click', () => openAssignManagers(parseInt(btn.dataset.id, 10), btn.dataset.name, btn.dataset.mgrs));
+    });
+    grid.querySelectorAll('.btn-deact-bldg').forEach(btn => {
+      btn.addEventListener('click', () => deactivateBuilding(parseInt(btn.dataset.id, 10)));
+    });
+  } catch {
+    grid.innerHTML = `<div class="col-12 alert alert-danger small">Failed to load buildings.</div>`;
+  }
+}
+
+document.getElementById('create-bldg-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const errBox = document.getElementById('cb-err');
+  errBox.classList.add('d-none');
+  const fd = new FormData(e.target);
+  const body = {};
+  for (const [k, v] of fd.entries()) {
+    const val = v.trim();
+    if (!val) continue;
+    if (k === 'total_floors' || k === 'capacity') body[k] = parseInt(val, 10);
+    else if (k === 'is_active') body[k] = (val === 'true');
+    else body[k] = val;
+  }
+  const btn = document.getElementById('cb-submit');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/inventory/buildings', { method: 'POST', body: JSON.stringify(body) });
+    const data = await r.json();
+    if (r.ok) {
+      bootstrap.Modal.getInstance(document.getElementById('createBuildingModal'))?.hide();
+      e.target.reset();
+      DWToast.success(`Building "${data.building_name}" created.`);
+      loadBuildings();
+    } else {
+      errBox.textContent = data.error || 'Failed to create building.';
+      errBox.classList.remove('d-none');
+    }
+  } catch {
+    errBox.textContent = 'Network error.';
+    errBox.classList.remove('d-none');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function deactivateBuilding(id) {
+  if (!confirm('Deactivate this building?')) return;
+  const r = await fetch(`/api/inventory/buildings/${id}/deactivate`, { method: 'POST', body: '{}' });
+  const data = await r.json();
+  if (r.ok) {
+    DWToast.success('Building deactivated.');
+    loadBuildings();
+  } else {
+    DWToast.error(data.error || 'Could not deactivate building.');
+  }
+}
+
+async function openManageBuilding(bldgId, bldgName) {
+  document.getElementById('mb-bldg-id').value = bldgId;
+  document.getElementById('mb-title').textContent = `Manage ${bldgName}`;
+  document.getElementById('mb-err').classList.add('d-none');
+  const modalEl = document.getElementById('manageBuildingModal');
+  if (modalEl.parentElement !== document.body) document.body.appendChild(modalEl);
+  bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  await refreshBuildingDetails(bldgId);
+}
+
+async function refreshBuildingDetails(bldgId) {
+  const floorsRes = await fetch(`/api/inventory/buildings/${bldgId}/floors`);
+  const floorsData = await floorsRes.json();
+  const floors = floorsData.floors || [];
+
+  const sel = document.getElementById('ar-floor');
+  sel.innerHTML = floors.length
+    ? floors.map(f => `<option value="${f.id}">${DWUtil.esc(f.floor_name || 'Floor ' + f.floor_number)}</option>`).join('')
+    : '<option value="">No floors yet</option>';
+
+  const roomsRes = await fetch(`/api/inventory/rooms?building_id=${bldgId}&per_page=100`);
+  const roomsData = await roomsRes.json();
+  const rooms = roomsData.rooms || [];
+
+  const list = document.getElementById('mb-floors-list');
+  if (!floors.length) {
+    list.innerHTML = '<div class="text-muted py-3 text-center">No floors added yet.</div>';
+    return;
+  }
+  list.innerHTML = floors.map(f => {
+    const fRooms = rooms.filter(r => r.floor_id === f.id);
+    return `
+      <div class="border rounded p-2 mb-2 bg-white">
+        <div class="fw-semibold">${DWUtil.esc(f.floor_name || 'Floor ' + f.floor_number)}
+          <span class="text-muted fw-normal">(${fRooms.length} room${fRooms.length !== 1 ? 's' : ''})</span>
+        </div>
+        ${fRooms.length ? `<div class="d-flex flex-wrap gap-1 mt-1">
+          ${fRooms.map(rm => `<span class="badge bg-light text-dark border">Rm ${DWUtil.esc(rm.room_number)} &bull; ${DWUtil.esc(rm.room_type)} &bull; ${rm.capacity} beds &bull; ${DWUtil.esc(rm.monthly_rent)}/mo</span>`).join('')}
+        </div>` : '<div class="text-muted" style="font-size:.75rem">No rooms on this floor.</div>'}
+      </div>`;
+  }).join('');
+}
+
+document.getElementById('btn-add-floor').addEventListener('click', async () => {
+  const bldgId = document.getElementById('mb-bldg-id').value;
+  const errBox = document.getElementById('mb-err');
+  errBox.classList.add('d-none');
+  const floor_number = parseInt(document.getElementById('af-num').value || '0', 10);
+  const floor_name = document.getElementById('af-name').value.trim();
+  const r = await fetch(`/api/inventory/buildings/${bldgId}/floors`, {
+    method: 'POST',
+    body: JSON.stringify({ floor_number, floor_name: floor_name || `Floor ${floor_number}` }),
+  });
+  const data = await r.json();
+  if (r.ok) {
+    document.getElementById('af-name').value = '';
+    DWToast.success('Floor added.');
+    refreshBuildingDetails(bldgId);
+  } else {
+    errBox.textContent = data.error || 'Failed to add floor.';
+    errBox.classList.remove('d-none');
+  }
+});
+
+document.getElementById('btn-add-room').addEventListener('click', async () => {
+  const bldgId = document.getElementById('mb-bldg-id').value;
+  const floorId = document.getElementById('ar-floor').value;
+  const errBox = document.getElementById('mb-err');
+  errBox.classList.add('d-none');
+  if (!floorId) {
+    errBox.textContent = 'Create a floor first.';
+    errBox.classList.remove('d-none');
+    return;
+  }
+  const body = {
+    room_number: document.getElementById('ar-num').value.trim(),
+    room_type: document.getElementById('ar-type').value,
+    capacity: parseInt(document.getElementById('ar-cap').value || '1', 10),
+    monthly_rent: parseFloat(document.getElementById('ar-rent').value || '0'),
+    gender_eligibility: document.getElementById('ar-gender').value,
+    amenities: document.getElementById('ar-amenities').value.trim(),
+  };
+  const r = await fetch(`/api/inventory/buildings/${bldgId}/floors/${floorId}/rooms`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+  const data = await r.json();
+  if (r.ok) {
+    document.getElementById('ar-num').value = '';
+    DWToast.success(`Room ${data.room_number} created.`);
+    refreshBuildingDetails(bldgId);
+  } else {
+    errBox.textContent = data.error || 'Failed to create room.';
+    errBox.classList.remove('d-none');
+  }
+});
+
+document.addEventListener('DOMContentLoaded', loadBuildings);
+
+function openAssignManagers(bldgId, bldgName, mgrCsv) {
+  document.getElementById('am-bldg-id').value = bldgId;
+  document.getElementById('am-title').textContent = `Assign Managers — ${bldgName}`;
+  const selected = new Set((mgrCsv || '').split(',').filter(Boolean));
+  document.querySelectorAll('.am-mgr-chk').forEach(c => { c.checked = selected.has(c.value); });
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('assignMgrModal')).show();
+}
+
+document.getElementById('btn-save-mgrs')?.addEventListener('click', async () => {
+  const bldgId = document.getElementById('am-bldg-id').value;
+  const manager_ids = Array.from(document.querySelectorAll('.am-mgr-chk:checked')).map(c => parseInt(c.value, 10));
+  const r = await fetch(`/api/inventory/buildings/${bldgId}/managers`, {
+    method: 'PUT',
+    body: JSON.stringify({ manager_ids }),
+  });
+  if (r.ok) {
+    bootstrap.Modal.getInstance(document.getElementById('assignMgrModal'))?.hide();
+    DWToast.success('Building manager assignments updated.');
+    loadBuildings();
+  } else {
+    DWToast.error('Failed to assign managers.');
+  }
+});
+</script>
+
+<!-- Assign Managers Modal -->
+<div class="modal fade" id="assignMgrModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h6 class="modal-title fw-bold" id="am-title">Assign Managers</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body pt-0">
+        <input type="hidden" id="am-bldg-id">
+        {% if managers %}
+          {% for m in managers %}
+          <div class="form-check mb-1">
+            <input class="form-check-input am-mgr-chk" type="checkbox" value="{{ m.id }}" id="am-m-{{ m.id }}">
+            <label class="form-check-label small" for="am-m-{{ m.id }}">{{ m.full_name }} <span class="text-muted">({{ m.email }})</span></label>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="text-muted small">No active Accommodation Managers found.</div>
+        {% endif %}
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-save-mgrs">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -23,13 +23,22 @@
 <!-- Filters -->
 <div class="dw-card p-3 mb-4">
   <div class="row g-2 align-items-end">
-    <div class="col-sm-6 col-md-3">
+    <div class="col-sm-6 col-md-2">
       <label class="form-label small fw-semibold mb-1">Check-in Date *</label>
       <input type="date" id="f-checkin" class="form-control form-control-sm">
     </div>
-    <div class="col-sm-6 col-md-3">
+    <div class="col-sm-6 col-md-2">
       <label class="form-label small fw-semibold mb-1">Check-out Date</label>
       <input type="date" id="f-checkout" class="form-control form-control-sm">
+    </div>
+    <div class="col-sm-6 col-md-2">
+      <label class="form-label small fw-semibold mb-1">Building</label>
+      <select id="f-building" class="form-select form-select-sm">
+        <option value="">All Buildings</option>
+        {% for b in buildings or [] %}
+        <option value="{{ b.id }}">{{ b.building_name }}</option>
+        {% endfor %}
+      </select>
     </div>
     <div class="col-sm-6 col-md-2">
       <label class="form-label small fw-semibold mb-1">Room Type</label>
@@ -42,17 +51,26 @@
       </select>
     </div>
     <div class="col-sm-6 col-md-2">
-      <label class="form-label small fw-semibold mb-1">Max Rent</label>
-      <input type="number" id="f-rent" class="form-control form-control-sm" placeholder="e.g. 1500">
+      <label class="form-label small fw-semibold mb-1">Max Rent / Amenities</label>
+      <div class="input-group input-group-sm">
+        <input type="number" id="f-rent" class="form-control form-control-sm" placeholder="Rent">
+        <input type="text" id="f-amenities" class="form-control form-control-sm" placeholder="wifi,ac">
+      </div>
     </div>
     <div class="col-sm-12 col-md-2 d-flex gap-1 align-items-end">
-      <button class="btn btn-primary btn-sm w-100" id="btn-search">
+      <button class="btn btn-primary btn-sm flex-grow-1" id="btn-search">
         <i class="bi bi-search me-1"></i>Search
+      </button>
+      <button class="btn btn-outline-info btn-sm" id="btn-ai-rec" title="Get personalized AI recommendations">
+        <i class="bi bi-stars"></i>
       </button>
       <button class="btn btn-outline-secondary btn-sm" id="btn-clear"><i class="bi bi-x"></i></button>
     </div>
   </div>
 </div>
+
+<!-- AI Recommendations panel -->
+<div id="ai-rec-area" class="d-none mb-4"></div>
 
 <!-- Results -->
 <div id="results"></div>
@@ -70,6 +88,8 @@
         <div id="req-ok" class="alert alert-success d-none small mb-3"></div>
         <div class="alert alert-info py-2 small mb-3" id="req-bed-label"></div>
         <input type="hidden" id="req-bed-id">
+        <input type="hidden" id="req-bldg-id">
+        <input type="hidden" id="req-room-type">
         <div class="row g-2 mb-2">
           <div class="col-6">
             <label class="form-label small fw-semibold">Check-in Date *</label>
@@ -81,9 +101,16 @@
           </div>
         </div>
         <div>
-          <label class="form-label small fw-semibold">Preferences / Notes</label>
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
+            <label for="req-notes" class="form-label small fw-semibold mb-0">Preferences / Notes</label>
+            <button type="button" class="dw-voice-btn" id="btn-voice-notes" aria-pressed="false"
+                    title="Dictate your preferences using your microphone">
+              <i class="bi bi-mic-fill"></i><span>Voice Input</span>
+            </button>
+          </div>
           <textarea id="req-notes" class="form-control form-control-sm" rows="2"
-                    placeholder="Any special requirements or notes for the manager..."></textarea>
+                    placeholder="Type or use Voice Input for special requirements or notes for the manager..."></textarea>
+          <div id="voice-notes-status" class="dw-voice-status d-none mt-1"></div>
         </div>
         <div class="mt-2 p-2 rounded bg-warning bg-opacity-10 border border-warning small">
           <i class="bi bi-info-circle me-1"></i>
@@ -105,28 +132,111 @@
 <script>
 document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("f-checkin").value = new Date().toISOString().split("T")[0];
+  doSearch();
+});
+
+["f-checkin", "f-checkout", "f-building", "f-type"].forEach(id => {
+  document.getElementById(id)?.addEventListener("change", doSearch);
+});
+
+const voiceNotesCtrl = DWVoiceInput.attach({
+  buttonId: "btn-voice-notes",
+  targetId: "req-notes",
+  statusId: "voice-notes-status"
+});
+document.getElementById("reqModal").addEventListener("hidden.bs.modal", () => {
+  voiceNotesCtrl?.stop();
+  const st = document.getElementById("voice-notes-status");
+  if (st) { st.textContent = ""; st.classList.add("d-none"); }
 });
 
 document.getElementById("btn-search").addEventListener("click", doSearch);
+document.getElementById("btn-ai-rec").addEventListener("click", doAIRecommend);
 document.getElementById("btn-clear").addEventListener("click", () => {
-  ["f-checkin","f-checkout","f-type","f-rent"].forEach(id => {
+  ["f-checkin","f-checkout","f-building","f-type","f-rent","f-amenities"].forEach(id => {
     const el = document.getElementById(id);
-    if (el.tagName === "SELECT") el.value = ""; else el.value = "";
+    if (el) el.value = "";
   });
   document.getElementById("results").innerHTML = "";
+  document.getElementById("ai-rec-area").classList.add("d-none");
 });
 document.getElementById("f-checkin").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
+
+async function doAIRecommend() {
+  const ci = document.getElementById("f-checkin").value;
+  if (!ci) { DWToast.warning("Please enter a check-in date."); return; }
+  const co = document.getElementById("f-checkout").value || null;
+  const bid = document.getElementById("f-building").value;
+  const tp = document.getElementById("f-type").value || null;
+  const rt = document.getElementById("f-rent").value;
+  const amen = document.getElementById("f-amenities").value;
+  const box = document.getElementById("ai-rec-area");
+  box.classList.remove("d-none");
+  box.innerHTML = `<div class="dw-card p-3 small text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Finding personalized AI bed matches...</div>`;
+  try {
+    const r = await fetch("/api/ai/recommend-bed", {
+      method: "POST",
+      body: JSON.stringify({
+        check_in: ci, check_out: co,
+        preferred_building_id: bid ? parseInt(bid, 10) : null,
+        preferred_room_type: tp,
+        max_budget: rt ? parseFloat(rt) : null,
+        required_amenities: amen || null,
+        top_n: 3,
+      }),
+    });
+    const d = await r.json();
+    const recs = d.recommendations || [];
+    if (!r.ok || !recs.length) {
+      box.innerHTML = `<div class="alert alert-info small mb-0"><i class="bi bi-stars me-1"></i>${DWUtil.esc(d.error || "No eligible AI recommendations found for these criteria.")}</div>`;
+      return;
+    }
+    box.innerHTML = `
+      <div class="dw-card p-3 border-info">
+        <div class="fw-bold small text-info mb-2"><i class="bi bi-stars me-1"></i>AI Recommended Beds for You</div>
+        <div class="row g-2">
+          ${recs.map(rec => `
+            <div class="col-md-4">
+              <div class="p-2 rounded border bg-light h-100 d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-start mb-1">
+                  <div class="fw-bold small">${DWUtil.esc(rec.building_name)}</div>
+                  <span class="badge bg-info-subtle text-info border">Score ${rec.score}</span>
+                </div>
+                <div class="text-muted" style="font-size:.74rem">Room ${DWUtil.esc(rec.room_number)} &bull; Bed ${DWUtil.esc(rec.bed_number)} &bull; ${DWUtil.esc(rec.monthly_rent)}/mo</div>
+                <div class="text-muted mt-1 mb-2" style="font-size:.72rem">${DWUtil.esc((rec.reasons || []).slice(0,2).join(' · '))}</div>
+                <button type="button" class="btn btn-sm btn-info text-white mt-auto btn-request"
+                        data-id="${rec.bed_id}"
+                        data-bldg-id="${rec.building_id || ''}"
+                        data-room-type="${DWUtil.esc(rec.room_type || '')}"
+                        data-label="Bed ${DWUtil.esc(rec.bed_number)} · Room ${DWUtil.esc(rec.room_number)} · ${DWUtil.esc(rec.building_name)}">
+                  <i class="bi bi-clipboard-plus me-1"></i>Request Recommended
+                </button>
+              </div>
+            </div>`).join("")}
+        </div>
+      </div>`;
+    box.querySelectorAll(".btn-request").forEach(btn => {
+      btn.addEventListener("click", () => openReqModal(btn.dataset.id, btn.dataset.label, btn.dataset.bldgId, btn.dataset.roomType));
+    });
+  } catch {
+    box.innerHTML = `<div class="alert alert-danger small mb-0">Could not load AI recommendations.</div>`;
+  }
+}
 
 async function doSearch() {
   const ci = document.getElementById("f-checkin").value;
   if (!ci) { DWToast.warning("Please enter a check-in date."); return; }
   const qs = new URLSearchParams({ check_in: ci, per_page: 20 });
   const co = document.getElementById("f-checkout").value;
+  const bid = document.getElementById("f-building").value;
   const tp = document.getElementById("f-type").value;
   const rt = document.getElementById("f-rent").value;
+  const amen = document.getElementById("f-amenities").value;
   if (co) qs.set("check_out", co);
+  if (bid) qs.set("building_id", bid);
   if (tp) qs.set("room_type", tp);
   if (rt) qs.set("max_rent", rt);
+  if (amen) qs.set("amenities", amen);
 
   const area = document.getElementById("results");
   area.innerHTML = `<div class="state-box"><div class="dw-spin"></div><span class="small text-muted mt-2">Searching…</span></div>`;
@@ -158,7 +268,10 @@ async function doSearch() {
           </div>
           ${amen ? `<div class="d-flex flex-wrap gap-1 mb-2">${amen}</div>` : ""}
           <button class="btn btn-sm btn-primary w-100 mt-1 btn-request"
-                  data-id="${b.bed_id}" data-label="Bed ${b.bed_number} · Room ${b.room_number} · ${b.building_name}">
+                  data-id="${b.bed_id}"
+                  data-bldg-id="${b.building_id || ''}"
+                  data-room-type="${DWUtil.esc(b.room_type || '')}"
+                  data-label="Bed ${b.bed_number} · Room ${b.room_number} · ${b.building_name}">
             <i class="bi bi-clipboard-plus me-1"></i>Request this Bed
           </button>
         </div>
@@ -166,14 +279,16 @@ async function doSearch() {
     }
     html += "</div>";
     area.innerHTML = html;
-    document.querySelectorAll(".btn-request").forEach(btn => {
-      btn.addEventListener("click", () => openReqModal(btn.dataset.id, btn.dataset.label));
+    area.querySelectorAll(".btn-request").forEach(btn => {
+      btn.addEventListener("click", () => openReqModal(btn.dataset.id, btn.dataset.label, btn.dataset.bldgId, btn.dataset.roomType));
     });
   } catch { area.innerHTML = `<div class="state-box text-danger"><i class="bi bi-wifi-off" style="font-size:2rem"></i><span>Network error.</span></div>`; }
 }
 
-function openReqModal(bedId, label) {
+function openReqModal(bedId, label, bldgId, roomType) {
   document.getElementById("req-bed-id").value = bedId;
+  document.getElementById("req-bldg-id").value = bldgId || "";
+  document.getElementById("req-room-type").value = roomType || "";
   document.getElementById("req-bed-label").textContent = label;
   document.getElementById("req-ci").value = document.getElementById("f-checkin").value;
   document.getElementById("req-co").value = document.getElementById("f-checkout").value;
@@ -184,7 +299,10 @@ function openReqModal(bedId, label) {
 }
 
 document.getElementById("req-confirm").addEventListener("click", async () => {
+  voiceNotesCtrl?.stop();
   const bedId = document.getElementById("req-bed-id").value;
+  const bldgId = document.getElementById("req-bldg-id").value;
+  const roomType = document.getElementById("req-room-type").value;
   const ci    = document.getElementById("req-ci").value;
   const co    = document.getElementById("req-co").value;
   const notes = document.getElementById("req-notes").value;
@@ -199,7 +317,9 @@ document.getElementById("req-confirm").addEventListener("click", async () => {
     const r = await fetch("/api/allocation-requests", {
       method: "POST",
       body: JSON.stringify({ requested_check_in: ci, requested_check_out: co||null,
-                             requested_bed_id: parseInt(bedId), preferences: notes||null }),
+                             preferred_building_id: bldgId ? parseInt(bldgId, 10) : null,
+                             requested_room_type: roomType || null,
+                             requested_bed_id: parseInt(bedId, 10), preferences: notes||null }),
     });
     const data = await r.json();
     if (r.ok) {

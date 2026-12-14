@@ -30,6 +30,11 @@ class Building(TimestampMixin, db.Model):
 
     id              = db.Column(db.Integer, primary_key=True)
     building_name   = db.Column(db.String(120), nullable=False, unique=True)
+    building_code   = db.Column(db.String(40),  nullable=True, unique=True)
+    building_type   = db.Column(db.String(30),  nullable=True)
+    total_floors    = db.Column(db.Integer,     nullable=True)
+    capacity        = db.Column(db.Integer,     nullable=True)
+    amenities       = db.Column(db.Text,         nullable=True)
     address         = db.Column(db.String(300), nullable=True)
     worksite        = db.Column(db.String(150), nullable=True, index=True)
     gender_policy   = db.Column(db.String(10),  nullable=False, default="mixed")
@@ -39,6 +44,7 @@ class Building(TimestampMixin, db.Model):
     # Relationships
     floors   = db.relationship("Floor",           back_populates="building", lazy="dynamic", cascade="all, delete-orphan")
     policies = db.relationship("BuildingPolicy",  back_populates="building", lazy="dynamic", cascade="all, delete-orphan")
+    manager_assignments = db.relationship("ManagerBuilding", back_populates="building", lazy="dynamic", cascade="all, delete-orphan")
 
     __table_args__ = (
         db.CheckConstraint(
@@ -224,3 +230,37 @@ class Bed(db.Model):
 
     def __repr__(self) -> str:
         return f"<Bed room={self.room_id} bed={self.bed_number!r} status={self.status!r}>"
+
+
+# =========================================================================== #
+# ManagerBuilding (Building-level RBAC assignment)                             #
+# =========================================================================== #
+
+class ManagerBuilding(db.Model):
+    """Maps an Accommodation Manager user to specific assigned buildings."""
+
+    __tablename__ = "manager_buildings"
+
+    id          = db.Column(db.Integer, primary_key=True)
+    user_id     = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    building_id = db.Column(
+        db.Integer,
+        db.ForeignKey("buildings.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    user     = db.relationship("User",     back_populates="building_assignments")
+    building = db.relationship("Building", back_populates="manager_assignments")
+
+    __table_args__ = (
+        db.UniqueConstraint("user_id", "building_id", name="uq_manager_building"),
+    )
+
+    def __repr__(self) -> str:
+        return f"<ManagerBuilding user={self.user_id} building={self.building_id}>"

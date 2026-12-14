@@ -15,6 +15,7 @@ from app.models.building     import (             # noqa: F401
     Floor,
     Room,
     Bed,
+    ManagerBuilding,
 )
 from app.models.allocation   import (             # noqa: F401
     AllocationRequest,
@@ -36,6 +37,7 @@ from app.models.billing      import (             # noqa: F401
 from app.models.hiring       import HiringPlan    # noqa: F401
 from app.models.document     import Document      # noqa: F401
 from app.models.notification import Notification  # noqa: F401
+from app.models.announcement import Announcement, AnnouncementReceipt  # noqa: F401
 from app.models.audit        import AuditLog      # noqa: F401
 
 __all__ = [
@@ -46,6 +48,7 @@ __all__ = [
     "Floor",
     "Room",
     "Bed",
+    "ManagerBuilding",
     "AllocationRequest",
     "Allocation",
     "AllocationHistory",
@@ -60,5 +63,7 @@ __all__ = [
     "HiringPlan",
     "Document",
     "Notification",
+    "Announcement",
+    "AnnouncementReceipt",
     "AuditLog",
 ]

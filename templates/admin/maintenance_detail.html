@@ -1,0 +1,24 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Maintenance #{{ req.id }}{% endblock %}
+
+{% block extra_css %}
+<style>
+.dw-info-row{display:flex;gap:.35rem;align-items:baseline;padding:.4rem 0;border-bottom:1px solid var(--dw-gray-100)}
+.dw-info-row:last-child{border-bottom:none}
+.dw-info-label{width:140px;font-size:.78rem;font-weight:600;color:var(--dw-gray-600);flex-shrink:0}
+.dw-info-value{font-size:.85rem;color:var(--dw-gray-800)}
+.timeline-item{position:relative;padding-left:1.5rem;padding-bottom:.85rem}
+.timeline-item::before{content:'';position:absolute;left:.35rem;top:.5rem;bottom:0;width:2px;background:var(--dw-gray-200)}
+.timeline-item:last-child::before{display:none}
+.timeline-dot{position:absolute;left:0;top:.4rem;width:.7rem;height:.7rem;border-radius:50%;background:var(--dw-primary);border:2px solid #fff;box-shadow:0 0 0 2px var(--dw-primary)}
+</style>
+{% endblock %}
+
+{% block admin_content %}
+{% include "manager/_maintenance_detail_body.html" %}
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+{% include "manager/_maintenance_detail_scripts.html" %}
+{% endblock %}

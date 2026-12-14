@@ -27,7 +27,7 @@
         <div class="mb-3">
           <label for="email" class="form-label fw-semibold small">Email Address <span class="text-danger">*</span></label>
           <input type="email" class="form-control" id="email" name="email"
-                 placeholder="user@dwellora.local" required maxlength="254">
+                 placeholder="name@company.com" required maxlength="254">
         </div>
 
         <div class="mb-3">
@@ -37,6 +37,35 @@
             <option value="manager">Accommodation Manager</option>
             <option value="admin">Admin</option>
           </select>
+        </div>
+
+        <div class="p-3 rounded bg-light border mb-3" id="emp-profile-fields">
+          <div class="fw-semibold small mb-2 text-muted">Optional Employee Profile (recommended for Residents)</div>
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label small mb-1">Employee Code</label>
+              <input type="text" class="form-control form-control-sm" name="employee_code" placeholder="e.g. EMP-101">
+            </div>
+            <div class="col-6">
+              <label class="form-label small mb-1">Gender</label>
+              <select class="form-select form-select-sm" name="gender">
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label small mb-1">Department</label>
+              <input type="text" class="form-control form-control-sm" name="department" placeholder="Engineering">
+            </div>
+            <div class="col-6">
+              <label class="form-label small mb-1">Worksite</label>
+              <input type="text" class="form-control form-control-sm" name="worksite" placeholder="Site A">
+            </div>
+            <div class="col-12">
+              <label class="form-label small mb-1">Phone (with country code for SMS)</label>
+              <input type="text" class="form-control form-control-sm" name="phone" placeholder="e.g. +919876543210">
+            </div>
+          </div>
         </div>
 
         <div class="mb-4">

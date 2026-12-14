@@ -86,9 +86,12 @@ def _serialize_allocation_summary(alloc: Allocation) -> Dict[str, Any]:
         "actual_check_in":  alloc.actual_check_in.isoformat()  if alloc.actual_check_in  else None,
         "actual_check_out": alloc.actual_check_out.isoformat() if alloc.actual_check_out else None,
         "building_name":  bldg.building_name  if bldg  else None,
-        "floor_name":     floor.floor_name    if floor else None,
+        "floor_name":     (floor.floor_name or f"Floor {floor.floor_number}") if floor else None,
         "room_number":    room.room_number    if room  else None,
+        "room_type":      room.room_type      if room  else None,
+        "monthly_rent":   str(room.monthly_rent) if (room and room.monthly_rent is not None) else None,
         "bed_number":     bed.bed_number      if bed   else None,
+        "created_at":     alloc.created_at.isoformat() if alloc.created_at else None,
     }
 
 
@@ -400,22 +403,10 @@ def get_accommodation_history(
 
 
 def get_active_allocation(employee_id: int) -> Optional[Dict]:
-    """Return the current active allocation for an employee, or None."""
-    today = date.today()
-    alloc = (
-        Allocation.query
-        .filter(
-            Allocation.employee_id == employee_id,
-            Allocation.status.in_(["confirmed", "checked_in"]),
-            Allocation.check_in_date <= today,
-            or_(
-                Allocation.check_out_date.is_(None),
-                Allocation.check_out_date >= today,
-            ),
-        )
-        .order_by(Allocation.check_in_date.desc())
-        .first()
-    )
+    """Return the current or upcoming active allocation for an employee, or None."""
+    from app.services.allocation_service import _find_active_allocation_obj
+
+    alloc = _find_active_allocation_obj(employee_id)
     return _serialize_allocation_summary(alloc) if alloc else None
 
 
@@ -491,22 +482,39 @@ def distinct_worksites() -> List[str]:
 def search_unallocated_employees(
     search: Optional[str] = None,
     per_page: int = 10,
+    check_in: Optional[date] = None,
+    check_out: Optional[date] = None,
 ) -> List[Dict[str, Any]]:
     """
-    Return employees who do NOT have an active allocation today.
-    Used by the allocation modal to show only allocatable employees.
+    Return employees who do NOT have an overlapping active allocation
+    for [check_in, check_out) (or today if no check_in is provided).
+    Used by the allocation modal to show allocatable employees.
     """
     today = date.today()
 
-    # Subquery: employee IDs with an active allocation
-    active_alloc_emp_ids = db.session.query(Allocation.employee_id).filter(
-        Allocation.status.in_(["confirmed", "checked_in"]),
-        Allocation.check_in_date <= today,
-        or_(
-            Allocation.check_out_date.is_(None),
-            Allocation.check_out_date >= today,
-        ),
-    ).subquery()
+    if check_in is not None:
+        overlap_filter = [
+            Allocation.status.in_(["confirmed", "checked_in"]),
+            Allocation.check_in_date < (check_out or date(9999, 12, 31)),
+            or_(
+                Allocation.check_out_date.is_(None),
+                Allocation.check_out_date > check_in,
+            ),
+        ]
+    else:
+        overlap_filter = [
+            Allocation.status.in_(["confirmed", "checked_in"]),
+            or_(
+                Allocation.check_out_date.is_(None),
+                Allocation.check_out_date >= today,
+            ),
+        ]
+
+    active_alloc_emp_ids = (
+        db.session.query(Allocation.employee_id)
+        .filter(*overlap_filter)
+        .subquery()
+    )
 
     q = (
         Employee.query

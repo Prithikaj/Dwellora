@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Create Resident Account{% endblock %}
+
+{% block content %}
+<div class="dw-login-bg d-flex align-items-center justify-content-center py-5">
+  <div class="container">
+    <div class="row justify-content-center">
+      <div class="col-12 col-sm-10 col-md-8 col-lg-5">
+
+        <div class="text-center mb-4">
+          <a href="{{ url_for('main.index') }}" class="text-decoration-none">
+            <div class="dw-login-brand-icon mb-3">
+              <i class="bi bi-buildings-fill"></i>
+            </div>
+            <h1 class="dw-login-brand-name">dwell<span class="dw-brand-accent">ora</span></h1>
+          </a>
+          <p class="text-white-50 small mt-1 mb-0">Employee Accommodation Portal</p>
+        </div>
+
+        <div class="dw-login-card shadow-lg">
+          <div class="card-body p-4 p-md-5">
+            <h2 class="h5 fw-bold mb-1 text-center">Create Resident Account</h2>
+            <p class="text-muted text-center small mb-4">
+              Register with your work email to access accommodation search and maintenance.
+            </p>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+              {% for category, message in messages %}
+                {% set bs = 'danger' if category == 'error' else category %}
+                <div class="alert alert-{{ bs }} py-2 small" role="alert">
+                  {{ message }}
+                </div>
+              {% endfor %}
+            {% endwith %}
+
+            <form method="POST" action="{{ url_for('auth.register') }}" novalidate>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+
+              <div class="mb-3">
+                <label for="full_name" class="form-label fw-semibold">Full Name</label>
+                <input type="text" class="form-control" id="full_name" name="full_name"
+                       value="{{ full_name|default('') }}" placeholder="e.g. Alex Morgan" required>
+              </div>
+
+              <div class="mb-3">
+                <label for="email" class="form-label fw-semibold">Work Email</label>
+                <input type="email" class="form-control" id="email" name="email"
+                       value="{{ email|default('') }}" placeholder="alex.morgan@company.com" required>
+              </div>
+
+              <div class="row g-2 mb-3">
+                <div class="col-6">
+                  <label for="employee_code" class="form-label fw-semibold">Employee Code</label>
+                  <input type="text" class="form-control" id="employee_code" name="employee_code"
+                         value="{{ employee_code|default('') }}" placeholder="e.g. EMP-101" required>
+                </div>
+                <div class="col-6">
+                  <label for="gender" class="form-label fw-semibold">Gender</label>
+                  <select class="form-select" id="gender" name="gender" required>
+                    <option value="male" {% if gender == 'male' %}selected{% endif %}>Male</option>
+                    <option value="female" {% if gender == 'female' %}selected{% endif %}>Female</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="row g-2 mb-3">
+                <div class="col-6">
+                  <label for="department" class="form-label fw-semibold">Department</label>
+                  <input type="text" class="form-control" id="department" name="department"
+                         value="{{ department|default('') }}" placeholder="Engineering">
+                </div>
+                <div class="col-6">
+                  <label for="worksite" class="form-label fw-semibold">Worksite</label>
+                  <input type="text" class="form-control" id="worksite" name="worksite"
+                         value="{{ worksite|default('') }}" placeholder="Site A">
+                </div>
+              </div>
+
+              <div class="mb-3">
+                <label for="password" class="form-label fw-semibold">Password</label>
+                <input type="password" class="form-control" id="password" name="password"
+                       placeholder="Minimum 8 characters" minlength="8" required>
+              </div>
+
+              <div class="mb-4">
+                <label for="confirm_password" class="form-label fw-semibold">Confirm Password</label>
+                <input type="password" class="form-control" id="confirm_password" name="confirm_password"
+                       placeholder="Re-enter password" minlength="8" required>
+              </div>
+
+              <button type="submit" class="btn dw-btn-primary w-100 py-2 fw-semibold">
+                <i class="bi bi-person-plus me-2"></i>Create Account
+              </button>
+            </form>
+
+            <div class="text-center mt-3 small text-muted">
+              Already have an account?
+              <a href="{{ url_for('auth.login') }}" class="fw-semibold">Sign in</a>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

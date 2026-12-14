@@ -38,7 +38,7 @@ from flask import Blueprint, jsonify, render_template, request, abort
 from flask_login import current_user
 
 from app.services import billing_service as svc
-from app.models.billing import STATEMENT_STATUSES
+from app.models.billing import STATEMENT_STATUSES, CHARGE_TYPES, DEDUCTION_TYPES
 from utils.auth import admin_required, manager_required, resident_required, log_audit
 
 billing_bp = Blueprint("billing", __name__)
@@ -311,20 +311,35 @@ def api_cancel_statement(statement_id: int):
 @billing_bp.get("/billing")
 @manager_required
 def billing_list():
+    from app.services.inventory_service import list_buildings
     page, per_page = _pages()
+    year_q  = request.args.get("year",  type=int)
+    month_q = request.args.get("month", type=int)
     items, meta = svc.list_statements(
         status=request.args.get("status"),
-        year=request.args.get("year",  type=int),
-        month=request.args.get("month", type=int),
+        year=year_q,
+        month=month_q,
         page=page, per_page=per_page,
     )
+    charges, charge_meta = svc.list_charges(
+        year=year_q,
+        month=month_q,
+        page=1, per_page=50,
+    )
+    rent_configs = svc.list_rent_configs() if current_user.role == "admin" else []
+    buildings, _ = list_buildings(page=1, per_page=100, is_active=True) if current_user.role == "admin" else ([], {})
     return render_template(
         "manager/billing_list.html",
         statements=items, meta=meta,
+        charges=charges, charge_meta=charge_meta,
+        rent_configs=rent_configs,
+        buildings=buildings,
         status_filter=request.args.get("status", ""),
         year_filter=request.args.get("year", ""),
         month_filter=request.args.get("month", ""),
         STATUSES=list(STATEMENT_STATUSES),
+        CHARGE_TYPES=list(CHARGE_TYPES),
+        DEDUCTION_TYPES=list(DEDUCTION_TYPES),
     )
 
 
@@ -354,10 +369,11 @@ def resident_statements():
     emp = current_user.employee
     if emp is None:
         return render_template("resident/statements.html",
-                               statements=[], meta={})
+                               statements=[], charges=[], meta={})
     items, meta = svc.list_statements(employee_id=emp.id, per_page=50)
+    charges, _  = svc.list_charges(employee_id=emp.id, page=1, per_page=50)
     return render_template("resident/statements.html",
-                           statements=items, meta=meta)
+                           statements=items, charges=charges, meta=meta)
 
 
 @billing_bp.get("/resident/statements/<int:statement_id>")

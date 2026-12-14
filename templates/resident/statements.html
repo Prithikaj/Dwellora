@@ -54,4 +54,43 @@
     </table>
   </div>
 </div>
+
+<!-- Monthly Rent & Deduction Charges -->
+<div class="mt-4">
+  <h5 class="fw-bold mb-2"><i class="bi bi-cash-coin text-warning me-2"></i>Monthly Rent &amp; Deduction Charges</h5>
+  <div class="dw-card p-0 overflow-hidden">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th class="small ps-3">Month</th>
+            <th class="small">Billing Period</th>
+            <th class="small">Prorated Rent</th>
+            <th class="small">Extra Charges</th>
+            <th class="small">Deductions</th>
+            <th class="small fw-bold">Total</th>
+            <th class="small">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in charges or [] %}
+          <tr>
+            <td class="ps-3 small fw-semibold text-nowrap">{{ c.billing_year }}-{{ '%02d'|format(c.billing_month) }}</td>
+            <td class="small text-muted text-nowrap">{{ c.billing_period_start }} → {{ c.billing_period_end }}</td>
+            <td class="small">{{ c.base_rent }}</td>
+            <td class="small {% if c.additional_charges|float>0 %}text-warning fw-semibold{% endif %}">{{ c.additional_charges }}</td>
+            <td class="small {% if c.deductions|float>0 %}text-success fw-semibold{% endif %}">{{ c.deductions }}</td>
+            <td class="small fw-bold">{{ c.total_amount }}</td>
+            <td class="small text-muted">{{ c.notes or '—' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="text-center text-muted py-4 small">
+            No monthly rent or deduction charges recorded yet.
+          </td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
 {% endblock %}

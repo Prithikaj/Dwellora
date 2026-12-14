@@ -28,15 +28,17 @@
     <button class="btn btn-sm btn-success" id="btn-checkin" data-id="{{ alloc.id }}">
       <i class="bi bi-box-arrow-in-right me-1"></i>Check In
     </button>
-    <button class="btn btn-sm btn-outline-danger" id="btn-cancel" data-id="{{ alloc.id }}">
-      <i class="bi bi-x-circle me-1"></i>Cancel
-    </button>
     {% elif alloc.status == 'checked_in' %}
     <button class="btn btn-sm btn-warning" id="btn-checkout" data-id="{{ alloc.id }}">
       <i class="bi bi-box-arrow-right me-1"></i>Check Out
     </button>
-    <button class="btn btn-sm btn-outline-secondary" id="btn-transfer" data-id="{{ alloc.id }}">
-      <i class="bi bi-arrow-left-right me-1"></i>Transfer
+    {% endif %}
+    {% if alloc.status in ['confirmed', 'checked_in'] %}
+    <button class="btn btn-sm btn-primary" id="btn-transfer" data-id="{{ alloc.id }}">
+      <i class="bi bi-arrow-left-right me-1"></i>Transfer Room / Bed
+    </button>
+    <button class="btn btn-sm btn-outline-danger" id="btn-cancel" data-id="{{ alloc.id }}">
+      <i class="bi bi-x-circle me-1"></i>Cancel
     </button>
     {% endif %}
   </div>
@@ -90,10 +92,19 @@
           <tbody>
             {% for h in handovers %}
             <tr>
-              <td class="small">{{ h.item_name }}</td>
+              <td class="small fw-semibold">{{ h.item_name }}</td>
               <td class="small">{{ h.quantity }}</td>
               <td class="small text-capitalize">{{ h.condition_at_handover or '—' }}</td>
-              <td class="small text-capitalize">{{ h.condition_at_return or '—' }}</td>
+              <td class="small text-capitalize">
+                {% if h.condition_at_return %}
+                  <span class="badge bg-success-subtle text-success border border-success-subtle">{{ h.condition_at_return }}</span>
+                {% elif alloc.status in ['confirmed','checked_in'] %}
+                  <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 btn-open-return"
+                          data-handover-id="{{ h.id }}" data-item-name="{{ h.item_name }}">Return</button>
+                {% else %}
+                  —
+                {% endif %}
+              </td>
             </tr>
             {% endfor %}
           </tbody>
@@ -121,6 +132,15 @@
       </div>
       <div class="modal-body pt-0">
         <div id="item-error" class="alert alert-danger d-none small"></div>
+        <div class="mb-2">
+          <span class="text-muted" style="font-size:.72rem">Quick select:</span>
+          <div class="d-flex flex-wrap gap-1 mt-1">
+            {% for preset in ['Room Keys', 'Main Gate Keycard', 'Bed & Mattress', 'Wardrobe / Locker', 'Desk & Chair', 'AC / Fan Remote'] %}
+            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 btn-preset-item"
+                    style="font-size:.72rem" data-item="{{ preset }}">{{ preset }}</button>
+            {% endfor %}
+          </div>
+        </div>
         <div class="row g-2">
           <div class="col-8"><label class="form-label small fw-semibold">Item Name *</label>
             <input id="item-name" class="form-control form-control-sm" required></div>
@@ -140,6 +160,171 @@
       <div class="modal-footer border-0 pt-0">
         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
         <button type="button" class="btn btn-primary btn-sm" id="btn-add-item">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Return handover item modal -->
+<div class="modal fade" id="returnItemModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold"><i class="bi bi-box-arrow-in-left text-warning me-2"></i>Record Return</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body pt-0">
+        <div id="ret-error" class="alert alert-danger d-none small"></div>
+        <div class="small fw-semibold mb-2" id="ret-item-label"></div>
+        <input type="hidden" id="ret-handover-id">
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Condition at Return</label>
+          <select id="ret-cond" class="form-select form-select-sm">
+            <option value="good">Good</option>
+            <option value="fair">Fair</option>
+            <option value="damaged">Damaged</option>
+            <option value="missing">Missing</option>
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Return Date *</label>
+          <input id="ret-date" type="date" class="form-control form-control-sm">
+        </div>
+        <div>
+          <label class="form-label small fw-semibold">Notes</label>
+          <input id="ret-notes" class="form-control form-control-sm" placeholder="Optional">
+        </div>
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-warning btn-sm fw-semibold" id="btn-save-return">Save Return</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Transfer resident modal -->
+<div class="modal fade" id="transferModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold"><i class="bi bi-arrow-left-right text-primary me-2"></i>Transfer Between Rooms</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body pt-0">
+        <div id="tr-error" class="alert alert-danger d-none small"></div>
+        <div class="alert alert-light border py-2 small mb-2">
+          Current: <strong>{{ alloc.building_name or '—' }} &bull; Room {{ alloc.room_number or '—' }} &bull; Bed {{ alloc.bed_number or '—' }}</strong>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Transfer Date *</label>
+            <input id="tr-date" type="date" class="form-control form-control-sm">
+          </div>
+          <div class="col-6">
+            <label class="form-label small fw-semibold">New Check-out Date</label>
+            <input id="tr-co" type="date" class="form-control form-control-sm">
+          </div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Select New Room / Vacant Bed *</label>
+          <select id="tr-bed" class="form-select form-select-sm">
+            <option value="">Loading available beds...</option>
+          </select>
+        </div>
+        <div>
+          <label class="form-label small fw-semibold">Transfer Reason</label>
+          <input id="tr-reason" class="form-control form-control-sm" placeholder="e.g. Same team proximity, maintenance, upgrade">
+        </div>
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btn-confirm-transfer">Confirm Transfer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Check-in & inventory handover modal -->
+<div class="modal fade" id="checkinModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold"><i class="bi bi-box-arrow-in-right text-success me-2"></i>Check-In &amp; Key/Furniture Handover</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body pt-0">
+        <div id="ci-error" class="alert alert-danger d-none small"></div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Actual Check-In Date *</label>
+          <input id="ci-date" type="date" class="form-control form-control-sm">
+        </div>
+        <div class="small fw-semibold mb-2">Inventory Handover Items (Keys &amp; Furniture)</div>
+        <div class="d-flex flex-column gap-2" id="ci-items-list">
+          {% for default_item in ['Room Keys', 'Bed & Mattress', 'Wardrobe / Locker', 'Desk & Chair', 'AC / Fan Remote'] %}
+          <div class="d-flex align-items-center justify-content-between gap-2 border rounded px-2 py-1">
+            <div class="form-check mb-0">
+              <input class="form-check-input ci-item-chk" type="checkbox" value="{{ default_item }}"
+                     id="ci-chk-{{ loop.index }}" {% if loop.index <= 2 %}checked{% endif %}>
+              <label class="form-check-label small" for="ci-chk-{{ loop.index }}">{{ default_item }}</label>
+            </div>
+            <select class="form-select form-select-sm ci-item-cond" style="width:110px">
+              <option value="good" selected>Good</option>
+              <option value="fair">Fair</option>
+              <option value="damaged">Damaged</option>
+            </select>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-success btn-sm fw-semibold" id="btn-confirm-checkin">Confirm Check-In</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Check-out & return handover modal -->
+<div class="modal fade" id="checkoutModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold"><i class="bi bi-box-arrow-right text-warning me-2"></i>Check-Out &amp; Inventory Return</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body pt-0">
+        <div id="co-error" class="alert alert-danger d-none small"></div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Actual Check-Out Date *</label>
+          <input id="co-date" type="date" class="form-control form-control-sm">
+        </div>
+        {% set unreturned = handovers | selectattr('condition_at_return', 'none') | list %}
+        {% if unreturned %}
+        <div class="small fw-semibold mb-2">Mark Handed-Over Items as Returned</div>
+        <div class="d-flex flex-column gap-2">
+          {% for h in unreturned %}
+          <div class="d-flex align-items-center justify-content-between gap-2 border rounded px-2 py-1">
+            <div class="form-check mb-0">
+              <input class="form-check-input co-ret-chk" type="checkbox" value="{{ h.id }}" id="co-ret-{{ h.id }}" checked>
+              <label class="form-check-label small" for="co-ret-{{ h.id }}">{{ h.item_name }} (x{{ h.quantity }})</label>
+            </div>
+            <select class="form-select form-select-sm co-ret-cond" style="width:110px">
+              <option value="good" selected>Good</option>
+              <option value="fair">Fair</option>
+              <option value="damaged">Damaged</option>
+              <option value="missing">Missing</option>
+            </select>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="small text-muted">All handed-over items are already returned (or none recorded).</div>
+        {% endif %}
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-warning btn-sm fw-semibold" id="btn-confirm-checkout">Confirm Check-Out</button>
       </div>
     </div>
   </div>
@@ -167,14 +352,65 @@ function showErr(msg) {
   el.textContent = msg; el.classList.remove("d-none");
 }
 
-document.getElementById("btn-checkin")?.addEventListener("click", async () => {
-  const {ok,data} = await apiPost(`/api/allocations/${ALLOC_ID}/checkin`);
-  if (ok) window.location.reload(); else showErr(data.error||"Failed.");
+document.getElementById("btn-checkin")?.addEventListener("click", () => {
+  document.getElementById("ci-date").value = new Date().toISOString().split("T")[0];
+  document.getElementById("ci-error").classList.add("d-none");
+  new bootstrap.Modal(document.getElementById("checkinModal")).show();
 });
-document.getElementById("btn-checkout")?.addEventListener("click", async () => {
-  if (!confirm("Confirm check-out?")) return;
-  const {ok,data} = await apiPost(`/api/allocations/${ALLOC_ID}/checkout`);
-  if (ok) window.location.reload(); else showErr(data.error||"Failed.");
+
+document.getElementById("btn-confirm-checkin")?.addEventListener("click", async () => {
+  const errBox = document.getElementById("ci-error");
+  errBox.classList.add("d-none");
+  const ciDate = document.getElementById("ci-date").value;
+  if (!ciDate) {
+    errBox.textContent = "Check-in date is required.";
+    errBox.classList.remove("d-none");
+    return;
+  }
+  const items = [];
+  document.querySelectorAll("#ci-items-list > div").forEach(row => {
+    const chk = row.querySelector(".ci-item-chk");
+    const cond = row.querySelector(".ci-item-cond");
+    if (chk && chk.checked) {
+      items.push({ item_name: chk.value, quantity: 1, condition: cond ? cond.value : "good" });
+    }
+  });
+  const { ok, data } = await apiPost(`/api/allocations/${ALLOC_ID}/checkin`, {
+    check_in_date: ciDate,
+    handover_items: items,
+  });
+  if (ok) window.location.reload();
+  else { errBox.textContent = data.error || "Check-in failed."; errBox.classList.remove("d-none"); }
+});
+
+document.getElementById("btn-checkout")?.addEventListener("click", () => {
+  document.getElementById("co-date").value = new Date().toISOString().split("T")[0];
+  document.getElementById("co-error").classList.add("d-none");
+  new bootstrap.Modal(document.getElementById("checkoutModal")).show();
+});
+
+document.getElementById("btn-confirm-checkout")?.addEventListener("click", async () => {
+  const errBox = document.getElementById("co-error");
+  errBox.classList.add("d-none");
+  const coDate = document.getElementById("co-date").value;
+  if (!coDate) {
+    errBox.textContent = "Check-out date is required.";
+    errBox.classList.remove("d-none");
+    return;
+  }
+  const returns = [];
+  document.querySelectorAll(".co-ret-chk").forEach(chk => {
+    if (chk.checked) {
+      const cond = chk.closest(".d-flex")?.querySelector(".co-ret-cond");
+      returns.push({ handover_id: parseInt(chk.value, 10), condition_at_return: cond ? cond.value : "good" });
+    }
+  });
+  const { ok, data } = await apiPost(`/api/allocations/${ALLOC_ID}/checkout`, {
+    check_out_date: coDate,
+    returns,
+  });
+  if (ok) window.location.reload();
+  else { errBox.textContent = data.error || "Check-out failed."; errBox.classList.remove("d-none"); }
 });
 document.getElementById("btn-cancel")?.addEventListener("click", async () => {
   const reason = prompt("Cancellation reason:");
@@ -182,14 +418,104 @@ document.getElementById("btn-cancel")?.addEventListener("click", async () => {
   const {ok,data} = await apiPost(`/api/allocations/${ALLOC_ID}/cancel`,{reason});
   if (ok) window.location.reload(); else showErr(data.error||"Failed.");
 });
+document.getElementById("item-date").value = new Date().toISOString().split("T")[0];
+document.querySelectorAll(".btn-preset-item").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.getElementById("item-name").value = btn.dataset.item;
+  });
+});
+
+async function loadTransferBeds(ci) {
+  const sel = document.getElementById("tr-bed");
+  sel.innerHTML = `<option value="">Loading available beds...</option>`;
+  try {
+    const r = await fetch(`/api/beds/search?check_in=${encodeURIComponent(ci)}&per_page=100`);
+    const data = await r.json();
+    const beds = data.beds || [];
+    if (!beds.length) {
+      sel.innerHTML = `<option value="">No vacant beds available for ${ci}</option>`;
+      return;
+    }
+    sel.innerHTML = `<option value="">Choose a vacant bed...</option>` + beds.map(b =>
+      `<option value="${b.bed_id}">${DWUtil.esc(b.building_name)} · Rm ${DWUtil.esc(b.room_number)} · Bed ${DWUtil.esc(b.bed_number)} (${DWUtil.esc(b.room_type)})</option>`
+    ).join("");
+  } catch {
+    sel.innerHTML = `<option value="">Failed to load beds</option>`;
+  }
+}
+
 document.getElementById("btn-transfer")?.addEventListener("click", () => {
-  const bedId = prompt("New bed ID:");
-  if (!bedId) return;
-  const td = prompt("Transfer date (YYYY-MM-DD):");
-  if (!td) return;
-  const reason = prompt("Transfer reason (optional):") || "";
-  apiPost("/api/allocations/transfer",{allocation_id:ALLOC_ID,new_bed_id:parseInt(bedId),transfer_date:td,reason})
-    .then(({ok,data}) => { if (ok) window.location.href="/allocations/"+data.id; else showErr(data.error||"Failed."); });
+  const today = new Date().toISOString().split("T")[0];
+  document.getElementById("tr-date").value = today;
+  document.getElementById("tr-error").classList.add("d-none");
+  loadTransferBeds(today);
+  new bootstrap.Modal(document.getElementById("transferModal")).show();
+});
+
+document.getElementById("tr-date")?.addEventListener("change", (e) => {
+  if (e.target.value) loadTransferBeds(e.target.value);
+});
+
+document.getElementById("btn-confirm-transfer")?.addEventListener("click", async () => {
+  const errBox = document.getElementById("tr-error");
+  errBox.classList.add("d-none");
+  const bedId = document.getElementById("tr-bed").value;
+  const td = document.getElementById("tr-date").value;
+  const co = document.getElementById("tr-co").value;
+  const reason = document.getElementById("tr-reason").value;
+  if (!bedId || !td) {
+    errBox.textContent = "Please choose a transfer date and vacant bed.";
+    errBox.classList.remove("d-none");
+    return;
+  }
+  const { ok, data } = await apiPost("/api/allocations/transfer", {
+    allocation_id: ALLOC_ID,
+    new_bed_id: parseInt(bedId, 10),
+    transfer_date: td,
+    new_check_out: co || null,
+    reason,
+  });
+  if (ok) window.location.href = "/allocations/" + data.id;
+  else {
+    errBox.textContent = data.error || "Transfer failed.";
+    errBox.classList.remove("d-none");
+  }
+});
+
+document.querySelectorAll(".btn-open-return").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.getElementById("ret-handover-id").value = btn.dataset.handoverId;
+    document.getElementById("ret-item-label").textContent = btn.dataset.itemName;
+    document.getElementById("ret-date").value = new Date().toISOString().split("T")[0];
+    document.getElementById("ret-error").classList.add("d-none");
+    new bootstrap.Modal(document.getElementById("returnItemModal")).show();
+  });
+});
+
+document.getElementById("btn-save-return")?.addEventListener("click", async () => {
+  const hid = document.getElementById("ret-handover-id").value;
+  const errBox = document.getElementById("ret-error");
+  errBox.classList.add("d-none");
+  const body = {
+    condition_at_return: document.getElementById("ret-cond").value,
+    return_date: document.getElementById("ret-date").value,
+    return_notes: document.getElementById("ret-notes").value || null,
+  };
+  if (!body.return_date) {
+    errBox.textContent = "Return date is required.";
+    errBox.classList.remove("d-none");
+    return;
+  }
+  const r = await fetch(`/api/inventory/${hid}/return`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (r.ok) window.location.reload();
+  else {
+    errBox.textContent = data.error || "Failed to record return.";
+    errBox.classList.remove("d-none");
+  }
 });
 
 document.getElementById("btn-add-item")?.addEventListener("click", async () => {
@@ -206,6 +532,13 @@ document.getElementById("btn-add-item")?.addEventListener("click", async () => {
   const {ok,data} = await apiPost(`/api/allocations/${ALLOC_ID}/inventory`, body);
   if (ok) window.location.reload();
   else { errBox.textContent=data.error||"Failed."; errBox.classList.remove("d-none"); }
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+  const act = new URLSearchParams(window.location.search).get("action");
+  if (act === "transfer") document.getElementById("btn-transfer")?.click();
+  else if (act === "checkin") document.getElementById("btn-checkin")?.click();
+  else if (act === "checkout") document.getElementById("btn-checkout")?.click();
 });
 </script>
 {% endblock %}

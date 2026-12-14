@@ -1,0 +1,89 @@
+<script>
+const REQ_ID = {{ req.id }};
+const REQ_CATEGORY = "{{ req.category }}";
+
+function _getAssignModal() {
+  const modalEl = document.getElementById("assignModal");
+  if (modalEl && modalEl.parentElement !== document.body) {
+    document.body.appendChild(modalEl);
+  }
+  return bootstrap.Modal.getOrCreateInstance(modalEl);
+}
+
+function openAssignModal() {
+  document.getElementById("assign-err").classList.add("d-none");
+  document.getElementById("assign-notes").value = "";
+  document.getElementById("tech-select").value = "";
+  _getAssignModal().show();
+  setTimeout(() => {
+    DWAISuggest.recommendTechnician(REQ_CATEGORY, "tech-select");
+  }, 300);
+}
+
+document.getElementById("btn-confirm-assign").addEventListener("click", async () => {
+  const techId = document.getElementById("tech-select").value;
+  const notes  = document.getElementById("assign-notes").value;
+  const errBox = document.getElementById("assign-err");
+  errBox.classList.add("d-none");
+  if (!techId) {
+    errBox.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>Please select a technician.';
+    errBox.classList.remove("d-none"); return;
+  }
+  const btn = document.getElementById("btn-confirm-assign");
+  btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Assigning…';
+  try {
+    const r = await fetch(`/api/maintenance/${REQ_ID}/assign`, {
+      method: "POST",
+      body: JSON.stringify({ technician_id: parseInt(techId, 10), notes }),
+    });
+    const data = await r.json();
+    if (r.ok) {
+      _getAssignModal().hide();
+      DWSounds.success();
+      DWToast.success(data.dispatch_notice || "Technician assigned successfully!");
+      setTimeout(() => window.location.reload(), 850);
+    } else {
+      errBox.innerHTML = `<i class="bi bi-exclamation-octagon me-1"></i>${DWUtil.esc(data.error || "Failed to assign.")}`;
+      errBox.classList.remove("d-none");
+      DWSounds.error();
+      btn.disabled = false; btn.innerHTML = 'Assign &amp; Dispatch';
+    }
+  } catch {
+    errBox.innerHTML = '<i class="bi bi-wifi-off me-1"></i>Network error. Please try again.';
+    errBox.classList.remove("d-none");
+    DWSounds.error();
+    btn.disabled = false; btn.innerHTML = 'Assign &amp; Dispatch';
+  }
+});
+
+async function doAction(action) {
+  let notes = "";
+  if (action === "reopen") {
+    notes = prompt("Reason for reopening:");
+    if (notes === null) return;
+  } else if (action === "close") {
+    const inp = prompt("Verification notes (optional):", "Verified completed by technician.");
+    if (inp === null) return;
+    notes = inp;
+  }
+  const errBox = document.getElementById("action-err");
+  errBox.classList.add("d-none");
+  const btn = document.querySelector(`[onclick="doAction('${action}')"]`);
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+  const r = await fetch(`/api/maintenance/${REQ_ID}/${action}`, {
+    method: "POST",
+    body: JSON.stringify({ notes }),
+  });
+  const data = await r.json();
+  if (r.ok) {
+    DWSounds.success();
+    DWToast.success(`Request ${action.replace('-',' ')} successfully.`);
+    setTimeout(() => window.location.reload(), 800);
+  } else {
+    errBox.innerHTML = `<i class="bi bi-exclamation-octagon me-1"></i>${DWUtil.esc(data.error || "Action failed.")}`;
+    errBox.classList.remove("d-none");
+    DWSounds.error();
+    if (btn) { btn.disabled = false; }
+  }
+}
+</script>

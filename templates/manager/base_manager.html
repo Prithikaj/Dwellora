@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="dw-portal-layout">
+<div class="dw-portal-layout" data-dw-role="{{ current_user.role if current_user.is_authenticated else '' }}">
 
+{% if current_user.is_authenticated and current_user.role == 'admin' %}
+  {% include "admin/_admin_sidebar.html" %}
+{% else %}
   <!-- SIDEBAR -->
   <nav class="dw-sidebar d-flex flex-column" id="managerSidebar">
 
@@ -16,12 +19,12 @@
         <div class="dw-avatar-circle">{{ current_user.full_name[0]|upper }}</div>
         <div class="overflow-hidden">
           <div class="text-white fw-semibold small text-truncate">{{ current_user.full_name }}</div>
-          <div class="text-muted small text-truncate">{{ current_user.email }}</div>
+          <div class="text-white-50 small text-truncate">{{ current_user.email }}</div>
         </div>
       </div>
     </div>
 
-    <ul class="nav flex-column flex-grow-1 px-2 py-2" style="overflow-y:auto">
+    <ul class="nav flex-column flex-grow-1 px-2 py-2 dw-sidebar-nav">
 
       <li class="dw-sidebar-section-label">Overview</li>
       <li class="nav-item">
@@ -80,8 +83,14 @@
       <li class="dw-sidebar-section-label">Operations</li>
       <li class="nav-item">
         <a href="{{ url_for('maintenance.maintenance_list') }}"
-           class="dw-sidebar-link {% if 'maintenance' in (request.endpoint or '') and request.endpoint not in ['maintenance.manager_qr_list','maintenance.resident_maintenance_list','maintenance.resident_raise_form','maintenance.resident_raise_qr'] %}active{% endif %}">
+           class="dw-sidebar-link {% if 'maintenance' in (request.endpoint or '') and request.endpoint not in ['maintenance.manager_qr_list','maintenance.manager_technicians_page','maintenance.resident_maintenance_list','maintenance.resident_raise_form','maintenance.resident_raise_qr'] %}active{% endif %}">
           <i class="bi bi-tools"></i> Maintenance
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('maintenance.manager_technicians_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'maintenance.manager_technicians_page' %}active{% endif %}">
+          <i class="bi bi-wrench-adjustable-circle"></i> Technicians
         </a>
       </li>
       <li class="nav-item">
@@ -115,10 +124,10 @@
       <li class="nav-item">
         <a href="{{ url_for('notification.manager_notifications') }}"
            class="dw-sidebar-link {% if request.endpoint == 'notification.manager_notifications' %}active{% endif %}">
-          <i class="bi bi-bell-fill"></i> Notifications
+          <i class="bi bi-megaphone-fill"></i> Announcements &amp; Notifications
           {% if current_user.is_authenticated %}
             {% set unread = current_user.notifications.filter_by(is_read=False).count() %}
-            {% if unread > 0 %}<span class="badge bg-danger ms-auto">{{ unread }}</span>{% endif %}
+            <span class="badge bg-danger ms-auto dw-notif-badge {% if unread == 0 %}d-none{% endif %}">{{ unread }}</span>
           {% endif %}
         </a>
       </li>
@@ -131,6 +140,7 @@
       </a>
     </div>
   </nav>
+{% endif %}
 
   <!-- MAIN CONTENT -->
   <div class="dw-main-content">
@@ -139,7 +149,11 @@
         <i class="bi bi-list fs-5"></i>
       </button>
       <div class="d-flex align-items-center gap-2 ms-auto">
-        <span class="dw-role-badge dw-role-manager">Manager Portal</span>
+        {% if current_user.role == 'admin' %}
+          <span class="dw-role-badge dw-role-admin">Admin Portal</span>
+        {% else %}
+          <span class="dw-role-badge dw-role-manager">Manager Portal</span>
+        {% endif %}
         <span class="text-muted small">{{ current_user.full_name }}</span>
         <a href="{{ url_for('auth.logout') }}" class="btn btn-sm btn-outline-danger">
           <i class="bi bi-box-arrow-right"></i>
@@ -172,7 +186,7 @@
 {% block extra_js %}
 <script>
 function toggleManagerSidebar() {
-  document.getElementById('managerSidebar').classList.toggle('dw-sidebar-open');
+  (document.getElementById('managerSidebar') || document.getElementById('adminSidebar'))?.classList.toggle('dw-sidebar-open');
 }
 </script>
 {% endblock %}

@@ -43,7 +43,7 @@
       <div class="dw-stat-icon bg-success bg-opacity-10 text-success"><i class="bi bi-house-check"></i></div>
       <div>
         <div class="dw-stat-number">{{ stats.available_beds }}</div>
-        <div class="dw-stat-label">Available Beds</div>
+        <div class="dw-stat-label">Vacant Beds</div>
       </div>
     </div>
   </div>
@@ -130,6 +130,91 @@
           </a>
         </div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- Occupancy per building, upcoming checkouts & open maintenance -->
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="dw-card p-3 h-100">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h6 class="fw-bold mb-0"><i class="bi bi-buildings me-2 text-primary"></i>Occupancy by Building</h6>
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ stats.occupancy_pct }}% Total</span>
+      </div>
+      {% if stats.building_occupancy %}
+        {% for b in stats.building_occupancy %}
+        <div class="mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="small fw-semibold text-truncate" style="max-width:58%">{{ b.name }}</span>
+            <span class="small text-muted">{{ b.occupied }}/{{ b.total }} · <strong>{{ b.occupancy_pct }}%</strong></span>
+          </div>
+          <div style="height:7px;background:var(--dw-gray-100);border-radius:999px;overflow:hidden">
+            <div style="height:100%;width:{{ b.occupancy_pct }}%;background:{% if b.occupancy_pct >= 90 %}#dc2626{% elif b.occupancy_pct >= 70 %}#d97706{% else %}#2563eb{% endif %};border-radius:999px"></div>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="text-muted small text-center py-4">No active buildings.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="dw-card p-3 h-100">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h6 class="fw-bold mb-0"><i class="bi bi-calendar-check me-2 text-warning"></i>Upcoming Check-outs</h6>
+        <a href="{{ url_for('allocation.allocation_list_page') }}" class="btn btn-sm btn-outline-secondary py-0">All</a>
+      </div>
+      {% if stats.upcoming_checkouts %}
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr><th class="small">Resident</th><th class="small">Room</th><th class="small">Date</th></tr>
+          </thead>
+          <tbody>
+            {% for c in stats.upcoming_checkouts %}
+            <tr>
+              <td class="small fw-semibold"><a href="{{ url_for('allocation.allocation_detail_page', allocation_id=c.id) }}">{{ c.employee_name }}</a></td>
+              <td class="small text-muted">{{ c.building_name }} · {{ c.room_number }}</td>
+              <td class="small text-warning fw-semibold text-nowrap">{{ c.check_out_date }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="text-muted small text-center py-4">No check-outs in the next 14 days.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="dw-card p-3 h-100">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h6 class="fw-bold mb-0"><i class="bi bi-tools me-2 text-danger"></i>Open Maintenance</h6>
+        <a href="{{ url_for('maintenance.maintenance_list') }}" class="btn btn-sm btn-outline-danger py-0">Queue</a>
+      </div>
+      {% if stats.maintenance_queue %}
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr><th class="small">Room</th><th class="small">Issue</th><th class="small">Priority</th></tr>
+          </thead>
+          <tbody>
+            {% for m in stats.maintenance_queue %}
+            <tr>
+              <td class="small fw-semibold"><a href="{{ url_for('maintenance.maintenance_detail', request_id=m.id) }}">Rm {{ m.room_number }}</a></td>
+              <td class="small text-capitalize">{{ m.category }}</td>
+              <td><span class="badge {% if m.priority == 'urgent' %}bg-danger-subtle text-danger{% elif m.priority == 'high' %}bg-warning-subtle text-warning{% else %}bg-secondary-subtle text-secondary{% endif %} border text-capitalize">{{ m.priority }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="text-muted small text-center py-4">No open maintenance requests.</div>
+      {% endif %}
     </div>
   </div>
 </div>

@@ -129,7 +129,14 @@
   <div class="col-12">
     <div class="dw-card p-3">
       <div class="d-flex align-items-center justify-content-between mb-3">
-        <h6 class="fw-bold mb-0"><i class="bi bi-house-fill text-success me-2"></i>Current Accommodation</h6>
+        <div class="d-flex align-items-center gap-2">
+          <h6 class="fw-bold mb-0"><i class="bi bi-house-fill text-success me-2"></i>Current Accommodation</h6>
+          {% if active_alloc %}
+          <span class="badge {% if active_alloc.status == 'checked_in' %}bg-success-subtle text-success border border-success-subtle{% else %}bg-primary-subtle text-primary border border-primary-subtle{% endif %}">
+            {{ active_alloc.status|replace('_',' ')|title }}
+          </span>
+          {% endif %}
+        </div>
         <a href="{{ url_for('employees.employee_history', employee_id=employee.id) }}"
            class="btn btn-sm btn-outline-secondary">
           <i class="bi bi-clock-history me-1"></i>Full History
@@ -167,33 +174,79 @@
       </div>
       {% endif %}
 
-      <!-- Recent history preview -->
+      <!-- All Bookings & Room Allocations -->
       {% if recent_history %}
       <div class="mt-3">
-        <div class="text-muted small fw-semibold mb-2">Recent History</div>
+        <div class="text-muted small fw-semibold mb-2">All Bookings &amp; Room Allocations ({{ recent_history|length }})</div>
         <div class="table-responsive">
-          <table class="table table-sm table-borderless mb-0">
+          <table class="table table-sm table-hover align-middle mb-0">
             <thead class="table-light">
               <tr>
-                <th class="small">Building</th>
-                <th class="small">Room</th>
+                <th class="small">Booking #</th>
+                <th class="small">Building &amp; Floor</th>
+                <th class="small">Room / Bed</th>
+                <th class="small">Type / Rent</th>
                 <th class="small">Check-in</th>
                 <th class="small">Check-out</th>
+                <th class="small">Actual Stay</th>
                 <th class="small">Status</th>
               </tr>
             </thead>
             <tbody>
               {% for h in recent_history %}
               <tr>
-                <td class="small">{{ h.building_name or '—' }}</td>
-                <td class="small">{{ h.room_number or '—' }} / {{ h.bed_number or '—' }}</td>
+                <td class="small text-muted">#{{ h.id }}</td>
+                <td class="small">
+                  <div>{{ h.building_name or '—' }}</div>
+                  <div class="text-muted" style="font-size:.72rem">{{ h.floor_name or '' }}</div>
+                </td>
+                <td class="small">Room {{ h.room_number or '—' }} / Bed {{ h.bed_number or '—' }}</td>
+                <td class="small text-capitalize">{{ h.room_type or '—' }}{% if h.monthly_rent %} ({{ h.monthly_rent }}/mo){% endif %}</td>
                 <td class="small text-muted text-nowrap">{{ h.check_in_date }}</td>
                 <td class="small text-muted text-nowrap">{{ h.check_out_date or 'Open' }}</td>
+                <td class="small text-muted" style="font-size:.72rem">
+                  {% if h.actual_check_in %}In: {{ h.actual_check_in[:10] }}{% endif %}
+                  {% if h.actual_check_out %}<br>Out: {{ h.actual_check_out[:10] }}{% endif %}
+                  {% if not h.actual_check_in and not h.actual_check_out %}—{% endif %}
+                </td>
                 <td>
-                  <span class="badge bg-secondary-subtle text-secondary text-capitalize">
+                  <span class="badge {% if h.status=='checked_in' %}bg-success-subtle text-success
+                    {% elif h.status=='confirmed' %}bg-primary-subtle text-primary
+                    {% elif h.status=='checked_out' %}bg-secondary-subtle text-secondary
+                    {% else %}bg-danger-subtle text-danger{% endif %} text-capitalize">
                     {{ h.status|replace('_',' ') }}
                   </span>
                 </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if booking_requests %}
+      <div class="mt-3 pt-3 border-top">
+        <div class="text-muted small fw-semibold mb-2">Accommodation Requests ({{ booking_requests|length }})</div>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th class="small">Ref #</th>
+                <th class="small">Building</th>
+                <th class="small">Chosen Bed / Room</th>
+                <th class="small">Dates</th>
+                <th class="small">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for req in booking_requests %}
+              <tr>
+                <td class="small text-muted">#{{ req.id }}</td>
+                <td class="small">{{ req.preferred_building or 'Any' }}</td>
+                <td class="small">{% if req.requested_bed_id %}Bed {{ req.requested_bed }} &bull; Rm {{ req.requested_bed_room }}{% else %}{{ req.requested_room_type or 'Any' }}{% endif %}</td>
+                <td class="small text-nowrap">{{ req.requested_check_in or '—' }} → {{ req.requested_check_out or 'Open' }}</td>
+                <td class="small text-capitalize"><span class="badge bg-light text-dark border">{{ req.status }}</span></td>
               </tr>
               {% endfor %}
             </tbody>

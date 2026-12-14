@@ -1,0 +1,191 @@
+<script>
+let annAttachmentPath = null;
+let annAttachmentName = null;
+
+function _syncBadge(delta) {
+  document.querySelectorAll('.dw-notif-badge').forEach(el => {
+    const cur = parseInt(el.textContent || '0', 10) || 0;
+    const next = delta === 0 ? 0 : Math.max(0, cur + delta);
+    el.textContent = next;
+    el.classList.toggle('d-none', next === 0);
+  });
+}
+
+document.getElementById('btn-read-all')?.addEventListener('click', async () => {
+  const r = await fetch('/api/notifications/read-all', {method:'POST'});
+  if (!r.ok) { DWToast.error('Failed to mark notifications read.'); return; }
+  document.querySelectorAll('.notif-item.unread').forEach(el => {
+    el.classList.remove('unread');
+    el.querySelector('.notif-title')?.classList.remove('text-primary');
+    el.querySelector('.btn-mark-one')?.remove();
+  });
+  _syncBadge(0);
+  DWToast.success('All notifications marked as read.');
+});
+
+document.querySelectorAll('.btn-mark-one').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const item = btn.closest('.notif-item');
+    const id = item.dataset.id;
+    const r = await fetch(`/api/notifications/${id}/read`, {method:'POST'});
+    if (!r.ok) return;
+    item.classList.remove('unread');
+    item.querySelector('.notif-title')?.classList.remove('text-primary');
+    btn.remove();
+    _syncBadge(-1);
+  });
+});
+
+document.querySelectorAll('.btn-del-one').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const item = btn.closest('.notif-item');
+    const id = item.dataset.id;
+    const wasUnread = item.classList.contains('unread');
+    const r = await fetch(`/api/notifications/${id}`, {method:'DELETE'});
+    if (!r.ok) return;
+    item.remove();
+    if (wasUnread) _syncBadge(-1);
+  });
+});
+
+const annVoiceCtrl = window.DWVoiceInput?.attach({
+  buttonId: 'btn-voice-ann',
+  targetId: 'ann-message',
+  statusId: 'ann-voice-status',
+});
+
+document.getElementById('announceModal')?.addEventListener('hidden.bs.modal', () => {
+  annVoiceCtrl?.stop();
+});
+
+document.getElementById('ann-audience')?.addEventListener('change', (e) => {
+  const v = e.target.value;
+  document.getElementById('ann-building-wrap').classList.toggle('d-none', v !== 'building');
+  document.getElementById('ann-dept-wrap').classList.toggle('d-none', v !== 'department');
+  document.getElementById('ann-group-wrap').classList.toggle('d-none', v !== 'group');
+});
+
+document.getElementById('ann-file')?.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  const st = document.getElementById('ann-file-status');
+  if (!file) { annAttachmentPath = null; annAttachmentName = null; st.textContent = ''; return; }
+  st.textContent = 'Uploading attachment...';
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const r = await fetch('/api/announcements/upload', { method: 'POST', body: fd });
+    const d = await r.json();
+    if (r.ok) {
+      annAttachmentPath = d.path;
+      annAttachmentName = d.name;
+      st.innerHTML = `<span class="text-success"><i class="bi bi-check-circle me-1"></i>Attached: ${DWUtil.esc(d.name)}</span>`;
+    } else {
+      annAttachmentPath = null; annAttachmentName = null;
+      st.innerHTML = `<span class="text-danger">${DWUtil.esc(d.error || 'Upload failed')}</span>`;
+    }
+  } catch {
+    st.innerHTML = '<span class="text-danger">Attachment upload error.</span>';
+  }
+});
+
+document.getElementById('btn-send-announce')?.addEventListener('click', async () => {
+  annVoiceCtrl?.stop();
+  const errBox = document.getElementById('ann-error');
+  errBox.classList.add('d-none');
+
+  const title = document.getElementById('ann-title').value.trim();
+  const message = document.getElementById('ann-message').value.trim();
+  const category = document.getElementById('ann-category').value;
+  const priority = document.getElementById('ann-priority').value;
+  const audience = document.getElementById('ann-audience').value;
+  const target_building_id = audience === 'building' ? document.getElementById('ann-building').value : null;
+  const target_department = audience === 'department' ? document.getElementById('ann-dept').value : null;
+  const target_user_ids = audience === 'group'
+    ? Array.from(document.getElementById('ann-group').selectedOptions).map(o => parseInt(o.value, 10))
+    : null;
+  const publish_at = document.getElementById('ann-publish').value || null;
+  const expires_at = document.getElementById('ann-expiry').value || null;
+  const require_acknowledgement = document.getElementById('ann-ack').checked;
+  const send_now = document.getElementById('ann-send-now').checked;
+
+  if (title.length < 3 || message.length < 5) {
+    errBox.textContent = 'Enter a title (min 3 chars) and message (min 5 chars).';
+    errBox.classList.remove('d-none');
+    return;
+  }
+
+  const btn = document.getElementById('btn-send-announce');
+  const orig = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Publishing...';
+
+  try {
+    const r = await fetch('/api/announcements', {
+      method: 'POST',
+      body: JSON.stringify({
+        title, message, category, priority,
+        target_audience: audience,
+        target_building_id, target_department, target_user_ids,
+        attachment_path: annAttachmentPath,
+        attachment_name: annAttachmentName,
+        publish_at, expires_at,
+        require_acknowledgement, send_now,
+      }),
+    });
+    const data = await r.json();
+    if (!r.ok) {
+      errBox.textContent = data.error || 'Failed to publish announcement.';
+      errBox.classList.remove('d-none');
+      return;
+    }
+    bootstrap.Modal.getInstance(document.getElementById('announceModal'))?.hide();
+    DWToast.success(data.is_published
+      ? `Announcement delivered to ${data.stats.total_recipients} recipient(s) · Email sent to ${data.stats.email_sent_count || 0} address(es).`
+      : 'Announcement scheduled successfully.');
+    setTimeout(() => window.location.reload(), 900);
+  } catch {
+    errBox.textContent = 'Network error publishing announcement.';
+    errBox.classList.remove('d-none');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = orig;
+  }
+});
+
+document.querySelectorAll('.btn-ann-stats').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const body = document.getElementById('stats-body');
+    body.innerHTML = '<div class="text-center py-4 text-muted small">Loading...</div>';
+    new bootstrap.Modal(document.getElementById('statsModal')).show();
+    const r = await fetch(`/api/announcements/${btn.dataset.id}/stats`);
+    const d = await r.json();
+    if (!r.ok) { body.innerHTML = `<div class="text-danger small">${DWUtil.esc(d.error || 'Error')}</div>`; return; }
+    const rows = (d.recipients || []).map(x => `
+      <tr>
+        <td class="small">${DWUtil.esc(x.full_name)}</td>
+        <td class="small">${x.email_sent ? `<span class="badge bg-info-subtle text-info">Email Sent</span> <span class="text-muted" style="font-size:.7rem">${DWUtil.esc(x.email_address || '')}</span>` : (x.email_address ? `<span class="badge bg-warning-subtle text-warning">Email Failed</span> <span class="text-muted" style="font-size:.7rem">${DWUtil.esc(x.email_address)}</span>` : '<span class="text-muted" style="font-size:.7rem">No email</span>')}</td>
+        <td class="small">${x.is_read ? '<span class="badge bg-primary-subtle text-primary">Read</span>' : '<span class="badge bg-light text-muted">Unread</span>'}</td>
+        <td class="small">${x.is_acknowledged ? '<span class="badge bg-success-subtle text-success">Ack</span>' : (d.require_acknowledgement ? '<span class="badge bg-warning-subtle text-warning">Pending</span>' : '—')}</td>
+      </tr>`).join('');
+    body.innerHTML = `
+      <div class="row g-2 mb-3 text-center">
+        <div class="col-3"><div class="p-2 bg-light rounded"><div class="fw-bold">${d.stats.total_recipients}</div><div style="font-size:.68rem" class="text-muted">Total</div></div></div>
+        <div class="col-3"><div class="p-2 bg-light rounded"><div class="fw-bold text-info">${d.stats.email_sent_count || 0}</div><div style="font-size:.68rem" class="text-muted">Emails Sent</div></div></div>
+        <div class="col-3"><div class="p-2 bg-light rounded"><div class="fw-bold text-primary">${d.stats.read_count}</div><div style="font-size:.68rem" class="text-muted">Read</div></div></div>
+        <div class="col-3"><div class="p-2 bg-light rounded"><div class="fw-bold text-success">${d.stats.acknowledged_count}</div><div style="font-size:.68rem" class="text-muted">Ack</div></div></div>
+      </div>
+      <div class="table-responsive"><table class="table table-sm mb-0">
+        <thead><tr><th class="small">Recipient</th><th class="small">Email</th><th class="small">Read</th><th class="small">Ack</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="4" class="text-muted small text-center">No recipients yet.</td></tr>'}</tbody>
+      </table></div>`;
+  });
+});
+
+document.querySelectorAll('.btn-ann-del').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    if (!confirm('Delete this announcement?')) return;
+    const r = await fetch(`/api/announcements/${btn.dataset.id}`, { method: 'DELETE' });
+    if (r.ok) window.location.reload();
+  });
+});
+</script>

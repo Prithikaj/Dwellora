@@ -1,68 +1,15 @@
 {% extends "manager/base_manager.html" %}
-{% block title %}Notifications{% endblock %}
+{% block title %}Announcements &amp; Notifications{% endblock %}
 
 {% block extra_css %}
-<style>
-.notif-item{padding:.85rem 1rem;border-bottom:1px solid var(--dw-gray-100);display:flex;gap:.85rem;align-items:flex-start;transition:background .15s}
-.notif-item:last-child{border-bottom:none}
-.notif-item.unread{background:#f0f9ff;border-left:3px solid var(--dw-primary)}
-.notif-icon{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0}
-.type-allocation{background:#dbeafe;color:#1d4ed8}.type-maintenance{background:#fef3c7;color:#b45309}
-.type-billing{background:#dcfce7;color:#15803d}.type-document{background:#fee2e2;color:#b91c1c}
-.type-system,.type-general{background:#f3f4f6;color:#6b7280}
-</style>
+{% include "manager/_notifications_styles.html" %}
 {% endblock %}
 
 {% block manager_content %}
-<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
-  <div>
-    <h4 class="fw-bold mb-0"><i class="bi bi-bell text-primary me-2"></i>Notifications</h4>
-    <p class="text-muted small mb-0">{{ meta.total }} notification{{ 's' if meta.total != 1 }}</p>
-  </div>
-  {% if notifications %}
-  <button class="btn btn-outline-secondary btn-sm" id="btn-read-all">
-    <i class="bi bi-check2-all me-1"></i>Mark All Read
-  </button>
-  {% endif %}
-</div>
-
-<div class="dw-card p-0 overflow-hidden">
-  {% if notifications %}
-    {% for n in notifications %}
-    <div class="notif-item {% if not n.is_read %}unread{% endif %}">
-      <div class="notif-icon type-{{ n.notif_type }}">
-        {% if n.notif_type == 'allocation' %}<i class="bi bi-house-fill"></i>
-        {% elif n.notif_type == 'maintenance' %}<i class="bi bi-tools"></i>
-        {% elif n.notif_type == 'billing' %}<i class="bi bi-receipt"></i>
-        {% elif n.notif_type == 'document' %}<i class="bi bi-file-earmark-text"></i>
-        {% else %}<i class="bi bi-bell"></i>{% endif %}
-      </div>
-      <div class="flex-grow-1">
-        <div class="d-flex justify-content-between">
-          <div class="fw-semibold small {% if not n.is_read %}text-primary{% endif %}">{{ n.title }}</div>
-          <span class="text-muted" style="font-size:.7rem">{{ n.created_at[:16] if n.created_at else '' }}</span>
-        </div>
-        <div class="text-muted small mt-1">{{ n.message }}</div>
-        {% if n.link_url %}
-        <a href="{{ n.link_url }}" class="text-primary small mt-1 d-inline-block">View <i class="bi bi-arrow-right ms-1"></i></a>
-        {% endif %}
-      </div>
-    </div>
-    {% endfor %}
-  {% else %}
-  <div class="text-center py-5 text-muted">
-    <i class="bi bi-bell-slash" style="font-size:2.5rem;opacity:.2"></i>
-    <p class="mt-2">No notifications.</p>
-  </div>
-  {% endif %}
-</div>
+{% include "manager/_notifications_body.html" %}
 {% endblock %}
 
 {% block extra_js %}
-<script>
-document.getElementById('btn-read-all')?.addEventListener('click', async () => {
-  await fetch('/api/notifications/read-all', {method:'POST'});
-  document.querySelectorAll('.notif-item.unread').forEach(el => el.classList.remove('unread'));
-});
-</script>
+{{ super() }}
+{% include "manager/_notifications_scripts.html" %}
 {% endblock %}

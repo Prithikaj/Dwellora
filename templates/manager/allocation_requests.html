@@ -32,7 +32,7 @@
           <th class="small">Employee</th>
           <th class="small">Dept</th>
           <th class="small">Building</th>
-          <th class="small">Room Type</th>
+          <th class="small">Chosen Bed</th>
           <th class="small">Check-in</th>
           <th class="small">Check-out</th>
           <th class="small">Status</th>
@@ -47,7 +47,16 @@
             <span class="text-muted" style="font-size:.73rem">{{ r.employee_code or '' }}</span></td>
           <td class="small">{{ r.department or '—' }}</td>
           <td class="small">{{ r.preferred_building or '—' }}</td>
-          <td class="small text-capitalize">{{ r.requested_room_type or '—' }}</td>
+          <td class="small">
+            {% if r.requested_bed_id %}
+              <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                Bed {{ r.requested_bed }} &bull; Rm {{ r.requested_bed_room }}
+              </span>
+              <div class="text-muted text-capitalize" style="font-size:.72rem">{{ r.requested_room_type or '' }}</div>
+            {% else %}
+              <span class="text-muted text-capitalize">{{ r.requested_room_type or 'Any' }}</span>
+            {% endif %}
+          </td>
           <td class="small text-nowrap">{{ r.requested_check_in or '—' }}</td>
           <td class="small text-nowrap text-muted">{{ r.requested_check_out or '—' }}</td>
           <td>
@@ -64,7 +73,9 @@
                     data-id="{{ r.id }}"
                     data-ci="{{ r.requested_check_in or '' }}"
                     data-co="{{ r.requested_check_out or '' }}"
-                    data-emp-id="{{ r.employee_id }}">
+                    data-emp-id="{{ r.employee_id }}"
+                    data-bed-id="{{ r.requested_bed_id or '' }}"
+                    data-bed-label="{% if r.requested_bed_id %}Bed {{ r.requested_bed }} · Room {{ r.requested_bed_room }} · {{ r.requested_bed_building or r.preferred_building }}{% endif %}">
               <i class="bi bi-check2"></i>
             </button>
             <button class="btn btn-sm btn-outline-danger btn-reject" data-id="{{ r.id }}">
@@ -100,15 +111,17 @@
 /* ---- Approve ---- */
 document.querySelectorAll(".btn-approve").forEach(btn => {
   btn.addEventListener("click", () => {
-    const id    = btn.dataset.id;
-    const ci    = btn.dataset.ci || '';
-    const co    = btn.dataset.co || '';
-    const empId = btn.dataset.empId || '';
-    openApproveModal(id, ci, co, empId);
+    const id       = btn.dataset.id;
+    const ci       = btn.dataset.ci || '';
+    const co       = btn.dataset.co || '';
+    const empId    = btn.dataset.empId || '';
+    const bedId    = btn.dataset.bedId || '';
+    const bedLabel = btn.dataset.bedLabel || '';
+    openApproveModal(id, ci, co, empId, bedId, bedLabel);
   });
 });
 
-function openApproveModal(id, ci, co, empId) {
+function openApproveModal(id, ci, co, empId, preBedId, preBedLabel) {
   let modal = document.getElementById("approveModal");
   if (!modal) {
     const div = document.createElement("div");
@@ -180,6 +193,10 @@ function openApproveModal(id, ci, co, empId) {
       if (co2) qs.set("check_out", co2);
       const r = await fetch("/api/beds/search?" + qs);
       const data = await r.json();
+      if (!r.ok) {
+        bedsDiv.innerHTML = `<div class="alert alert-danger small py-2"><i class="bi bi-exclamation-octagon me-1"></i>${DWUtil.esc(data.error || "Failed to search beds.")}</div>`;
+        return;
+      }
       if (!data.beds?.length) {
         bedsDiv.innerHTML = `<div class="alert alert-warning small py-2"><i class="bi bi-exclamation-triangle me-1"></i>No beds available for these dates.</div>`;
         return;
@@ -191,22 +208,32 @@ function openApproveModal(id, ci, co, empId) {
               <tr><th class="small">Building</th><th class="small">Floor</th><th class="small">Room</th><th class="small">Bed</th><th class="small">Type</th><th class="small">Gender</th><th class="small">Rent</th><th></th></tr>
             </thead>
             <tbody>
-              ${data.beds.map(b => `<tr>
-                <td class="small">${b.building_name}</td>
-                <td class="small text-muted">${b.floor_name||"Floor "+b.floor_number}</td>
-                <td class="small">${b.room_number}</td>
-                <td class="small fw-semibold">${b.bed_number}</td>
-                <td class="small text-capitalize">${b.room_type}</td>
-                <td class="small text-capitalize">${b.gender_eligibility}</td>
-                <td class="small">${b.monthly_rent}/mo</td>
-                <td><button class="btn btn-sm btn-outline-success fw-semibold" style="font-size:.72rem;padding:.15rem .5rem"
-                            onclick="pickAppBed(${b.bed_id},'Bed ${b.bed_number} · Room ${b.room_number} · ${b.building_name}')">
+              ${data.beds.map(b => {
+                const lbl = `Bed ${b.bed_number} · Room ${b.room_number} · ${b.building_name}`;
+                return `<tr>
+                <td class="small">${DWUtil.esc(b.building_name)}</td>
+                <td class="small text-muted">${DWUtil.esc(b.floor_name||"Floor "+b.floor_number)}</td>
+                <td class="small">${DWUtil.esc(b.room_number)}</td>
+                <td class="small fw-semibold">${DWUtil.esc(b.bed_number)}</td>
+                <td class="small text-capitalize">${DWUtil.esc(b.room_type)}</td>
+                <td class="small text-capitalize">${DWUtil.esc(b.gender_eligibility)}</td>
+                <td class="small">${DWUtil.esc(b.monthly_rent)}/mo</td>
+                <td><button type="button" class="btn btn-sm btn-outline-success fw-semibold btn-pick-bed"
+                            style="font-size:.72rem;padding:.15rem .5rem"
+                            data-bed-id="${b.bed_id}"
+                            data-label="${DWUtil.esc(lbl).replace(/"/g, '&quot;')}">
                   Select
                 </button></td>
-              </tr>`).join("")}
+              </tr>`;
+              }).join("")}
             </tbody>
           </table>
         </div>`;
+      bedsDiv.querySelectorAll(".btn-pick-bed").forEach(pickBtn => {
+        pickBtn.addEventListener("click", () => {
+          pickAppBed(parseInt(pickBtn.dataset.bedId, 10), pickBtn.dataset.label);
+        });
+      });
       // AI recommendation
       if (eid) {
         window._approveSelectBed = pickAppBed;
@@ -271,16 +298,19 @@ function openApproveModal(id, ci, co, empId) {
   document.getElementById("app-ai").innerHTML = "";
   document.getElementById("app-err").classList.add("d-none");
   document.getElementById("app-ok").classList.add("d-none");
-  new bootstrap.Modal(modal).show();
+  if (preBedId) {
+    pickAppBed(parseInt(preBedId, 10), preBedLabel || `Bed #${preBedId}`, true);
+  }
+  bootstrap.Modal.getOrCreateInstance(modal).show();
 }
 
-function pickAppBed(bedId, label) {
+function pickAppBed(bedId, label, silent) {
   document.getElementById("app-bed-id").value = bedId;
   document.getElementById("app-bed-lbl").textContent = label;
   document.getElementById("app-bed-chosen").classList.remove("d-none");
   document.getElementById("app-beds").innerHTML = "";
   document.getElementById("app-ai").innerHTML = "";
-  DWToast.info("Selected: " + label);
+  if (!silent) DWToast.info("Selected: " + label);
 }
 
 function clearAppBed() {

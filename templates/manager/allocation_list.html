@@ -7,9 +7,14 @@
     <h4 class="fw-bold mb-0"><i class="bi bi-house-check text-primary me-2"></i>Allocations</h4>
     <p class="text-muted small mb-0">{{ meta.total }} record{{ 's' if meta.total != 1 }}</p>
   </div>
-  <a href="{{ url_for('allocation.search_beds_page') }}" class="btn btn-primary btn-sm">
-    <i class="bi bi-search me-1"></i>Find &amp; Allocate
-  </a>
+  <div class="d-flex flex-wrap gap-2">
+    <button type="button" class="btn btn-success btn-sm" id="btn-open-assign">
+      <i class="bi bi-person-plus-fill me-1"></i>Assign Resident to Bed
+    </button>
+    <a href="{{ url_for('allocation.search_beds_page') }}" class="btn btn-primary btn-sm">
+      <i class="bi bi-search me-1"></i>Find &amp; Allocate
+    </a>
+  </div>
 </div>
 
 <!-- Status filter tabs -->
@@ -66,8 +71,27 @@
             </span>
           </td>
           <td>
-            <a href="{{ url_for('allocation.allocation_detail_page', allocation_id=a.id) }}"
-               class="btn btn-sm btn-outline-secondary"><i class="bi bi-eye"></i></a>
+            <div class="d-flex align-items-center gap-1 flex-nowrap">
+              {% if a.status == 'confirmed' %}
+              <a href="{{ url_for('allocation.allocation_detail_page', allocation_id=a.id, action='checkin') }}"
+                 class="btn btn-sm btn-outline-success" title="Check-in with date &amp; inventory handover">
+                <i class="bi bi-box-arrow-in-right me-1"></i>Check In
+              </a>
+              {% elif a.status == 'checked_in' %}
+              <a href="{{ url_for('allocation.allocation_detail_page', allocation_id=a.id, action='checkout') }}"
+                 class="btn btn-sm btn-outline-warning" title="Check-out with date &amp; return handover">
+                <i class="bi bi-box-arrow-right me-1"></i>Check Out
+              </a>
+              {% endif %}
+              {% if a.status in ['confirmed', 'checked_in'] %}
+              <a href="{{ url_for('allocation.allocation_detail_page', allocation_id=a.id, action='transfer') }}"
+                 class="btn btn-sm btn-outline-primary" title="Transfer between rooms / beds">
+                <i class="bi bi-arrow-left-right me-1"></i>Transfer
+              </a>
+              {% endif %}
+              <a href="{{ url_for('allocation.allocation_detail_page', allocation_id=a.id) }}"
+                 class="btn btn-sm btn-outline-secondary" title="View details &amp; handover"><i class="bi bi-eye"></i></a>
+            </div>
           </td>
         </tr>
         {% else %}
@@ -90,4 +114,93 @@
   </div>
   {% endif %}
 </div>
+
+<!-- Quick bed picker modal -> hands off to DWAllocModal -->
+<div class="modal fade" id="pickBedModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold"><i class="bi bi-house-add text-success me-2"></i>Choose Vacant Bed</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body pt-0">
+        <div id="pb-error" class="alert alert-danger d-none small"></div>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Check-in Date *</label>
+            <input id="pb-ci" type="date" class="form-control form-control-sm">
+          </div>
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Check-out Date</label>
+            <input id="pb-co" type="date" class="form-control form-control-sm">
+          </div>
+        </div>
+        <div>
+          <label class="form-label small fw-semibold">Vacant Bed *</label>
+          <select id="pb-bed" class="form-select form-select-sm">
+            <option value="">Loading available beds...</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-success btn-sm fw-semibold" id="btn-pb-next">Select Resident &rarr;</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function loadPickBeds(ci) {
+  const sel = document.getElementById("pb-bed");
+  sel.innerHTML = `<option value="">Loading available beds...</option>`;
+  try {
+    const r = await fetch(`/api/beds/search?check_in=${encodeURIComponent(ci)}&per_page=100`);
+    const data = await r.json();
+    const beds = data.beds || [];
+    if (!beds.length) {
+      sel.innerHTML = `<option value="">No vacant beds available for ${ci}</option>`;
+      return;
+    }
+    sel.innerHTML = `<option value="">Choose a vacant bed...</option>` + beds.map(b =>
+      `<option value="${b.bed_id}" data-label="${DWUtil.esc(b.building_name + ' · Rm ' + b.room_number + ' · Bed ' + b.bed_number)}">${DWUtil.esc(b.building_name)} · Rm ${DWUtil.esc(b.room_number)} · Bed ${DWUtil.esc(b.bed_number)} (${DWUtil.esc(b.room_type)})</option>`
+    ).join("");
+  } catch {
+    sel.innerHTML = `<option value="">Failed to load beds</option>`;
+  }
+}
+
+document.getElementById("btn-open-assign")?.addEventListener("click", () => {
+  const today = new Date().toISOString().split("T")[0];
+  document.getElementById("pb-ci").value = today;
+  document.getElementById("pb-co").value = "";
+  document.getElementById("pb-error").classList.add("d-none");
+  loadPickBeds(today);
+  new bootstrap.Modal(document.getElementById("pickBedModal")).show();
+});
+
+document.getElementById("pb-ci")?.addEventListener("change", (e) => {
+  if (e.target.value) loadPickBeds(e.target.value);
+});
+
+document.getElementById("btn-pb-next")?.addEventListener("click", () => {
+  const sel = document.getElementById("pb-bed");
+  const bedId = sel.value;
+  const ci = document.getElementById("pb-ci").value;
+  const co = document.getElementById("pb-co").value;
+  const errBox = document.getElementById("pb-error");
+  errBox.classList.add("d-none");
+  if (!bedId || !ci) {
+    errBox.textContent = "Please choose a check-in date and vacant bed.";
+    errBox.classList.remove("d-none");
+    return;
+  }
+  const opt = sel.options[sel.selectedIndex];
+  const label = opt ? (opt.dataset.label || opt.textContent) : `Bed #${bedId}`;
+  bootstrap.Modal.getInstance(document.getElementById("pickBedModal"))?.hide();
+  DWAllocModal.open(parseInt(bedId, 10), label, ci, co, () => window.location.reload());
+});
+</script>
 {% endblock %}

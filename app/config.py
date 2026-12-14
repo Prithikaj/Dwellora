@@ -6,10 +6,17 @@ Never hardcode secrets.
 """
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 # Root of the repository (dwellora/)
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv(BASE_DIR / ".env", override=False)
+except ImportError:
+    pass
 
 
 class BaseConfig:
@@ -20,6 +27,11 @@ class BaseConfig:
     # ------------------------------------------------------------------ #
     SECRET_KEY: str = os.environ.get("SECRET_KEY", "change-me-in-production")
     WTF_CSRF_ENABLED: bool = True
+    PERMANENT_SESSION_LIFETIME: timedelta = timedelta(hours=8)
+    SESSION_COOKIE_HTTPONLY: bool = True
+    SESSION_COOKIE_SAMESITE: str = "Lax"
+    REMEMBER_COOKIE_HTTPONLY: bool = True
+    REMEMBER_COOKIE_SAMESITE: str = "Lax"
 
     # ------------------------------------------------------------------ #
     # SQLAlchemy                                                           #

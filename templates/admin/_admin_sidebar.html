@@ -1,0 +1,158 @@
+  <!-- SIDEBAR (Admin — canonical fixed layout across all admin portal views) -->
+  <nav class="dw-sidebar d-flex flex-column" id="adminSidebar">
+
+    <div class="dw-sidebar-header">
+      <span class="dw-brand-name text-white">dwell<span class="dw-brand-accent">ora</span></span>
+      <span class="dw-role-badge dw-role-admin ms-2">Admin</span>
+    </div>
+
+    <div class="dw-sidebar-user">
+      <div class="d-flex align-items-center gap-2">
+        <div class="dw-avatar-circle">{{ current_user.full_name[0]|upper }}</div>
+        <div class="overflow-hidden">
+          <div class="text-white fw-semibold small text-truncate">{{ current_user.full_name }}</div>
+          <div class="text-white-50 small text-truncate">{{ current_user.email }}</div>
+        </div>
+      </div>
+    </div>
+
+    <ul class="nav flex-column flex-grow-1 px-2 py-2 dw-sidebar-nav">
+
+      <li class="dw-sidebar-section-label">Overview</li>
+      <li class="nav-item">
+        <a href="{{ url_for('admin.dashboard') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'admin.dashboard' %}active{% endif %}">
+          <i class="bi bi-speedometer2"></i> Dashboard
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('analytics.admin_analytics_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'analytics.admin_analytics_page' %}active{% endif %}">
+          <i class="bi bi-bar-chart-line"></i> System Analytics
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('analytics.forecast_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'analytics.forecast_page' %}active{% endif %}">
+          <i class="bi bi-graph-up-arrow"></i> Occupancy Forecast
+        </a>
+      </li>
+
+      <li class="dw-sidebar-section-label">People &amp; Access</li>
+      <li class="nav-item">
+        <a href="{{ url_for('admin.user_list') }}"
+           class="dw-sidebar-link {% if 'admin.user' in (request.endpoint or '') or request.endpoint in ['admin.create_user_view','admin.edit_user_view','admin.update_user_role','admin.link_employee_profile'] %}active{% endif %}">
+          <i class="bi bi-shield-lock"></i> Users &amp; Roles
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('employees.employee_list') }}"
+           class="dw-sidebar-link {% if 'employee' in (request.endpoint or '') %}active{% endif %}">
+          <i class="bi bi-people-fill"></i> Employees
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('import_routes.import_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'import_routes.import_page' %}active{% endif %}">
+          <i class="bi bi-file-earmark-excel"></i> Bulk Import
+        </a>
+      </li>
+
+      <li class="dw-sidebar-section-label">Property</li>
+      <li class="nav-item">
+        <a href="{{ url_for('admin.buildings_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'admin.buildings_page' %}active{% endif %}">
+          <i class="bi bi-buildings-fill"></i> Buildings &amp; Rooms
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('explorer.explorer_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'explorer.explorer_page' %}active{% endif %}">
+          <i class="bi bi-map"></i> Space Explorer
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('allocation.search_beds_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'allocation.search_beds_page' %}active{% endif %}">
+          <i class="bi bi-search"></i> Find Beds
+        </a>
+      </li>
+
+      <li class="dw-sidebar-section-label">Operations</li>
+      <li class="nav-item">
+        <a href="{{ url_for('allocation.allocation_list_page') }}"
+           class="dw-sidebar-link {% if request.endpoint in ['allocation.allocation_list_page','allocation.allocation_detail_page'] %}active{% endif %}">
+          <i class="bi bi-house-check-fill"></i> Allocations
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('allocation.requests_dashboard') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'allocation.requests_dashboard' %}active{% endif %}">
+          <i class="bi bi-inbox-fill"></i> Requests
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('maintenance.admin_maintenance_list') }}"
+           class="dw-sidebar-link {% if 'maintenance' in (request.endpoint or '') and 'qr' not in (request.endpoint or '') and 'technicians' not in (request.endpoint or '') %}active{% endif %}">
+          <i class="bi bi-tools"></i> Maintenance
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('maintenance.admin_technicians_page') }}"
+           class="dw-sidebar-link {% if 'technicians' in (request.endpoint or '') %}active{% endif %}">
+          <i class="bi bi-wrench-adjustable-circle"></i> Technicians
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('billing.billing_list') }}"
+           class="dw-sidebar-link {% if 'billing' in (request.endpoint or '') %}active{% endif %}">
+          <i class="bi bi-receipt"></i> Billing
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('maintenance.manager_qr_list') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'maintenance.manager_qr_list' %}active{% endif %}">
+          <i class="bi bi-qr-code"></i> Room QR Codes
+        </a>
+      </li>
+
+      <li class="dw-sidebar-section-label">AI Tools</li>
+      <li class="nav-item">
+        <a href="{{ url_for('analytics.nl_search_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'analytics.nl_search_page' %}active{% endif %}">
+          <i class="bi bi-stars"></i> AI Search
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('agent.assistant_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'agent.assistant_page' %}active{% endif %}">
+          <i class="bi bi-robot"></i> AI Assistant
+        </a>
+      </li>
+
+      <li class="dw-sidebar-section-label">Alerts &amp; Account</li>
+      <li class="nav-item">
+        <a href="{{ url_for('expiry.admin_expiry_page') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'expiry.admin_expiry_page' %}active{% endif %}">
+          <i class="bi bi-calendar-x-fill"></i> Expiry Alerts
+        </a>
+      </li>
+      <li class="nav-item">
+        <a href="{{ url_for('notification.admin_notifications') }}"
+           class="dw-sidebar-link {% if request.endpoint == 'notification.admin_notifications' %}active{% endif %}">
+          <i class="bi bi-megaphone-fill"></i> Announcements &amp; Alerts
+          {% if current_user.is_authenticated %}
+            {% set unread = current_user.notifications.filter_by(is_read=False).count() %}
+            <span class="badge bg-danger ms-auto dw-notif-badge {% if unread == 0 %}d-none{% endif %}">{{ unread }}</span>
+          {% endif %}
+        </a>
+      </li>
+
+    </ul>
+
+    <div class="px-2 py-3 border-top border-secondary">
+      <a href="{{ url_for('auth.logout') }}" class="dw-sidebar-link text-danger">
+        <i class="bi bi-box-arrow-left"></i> Sign Out
+      </a>
+    </div>
+  </nav>

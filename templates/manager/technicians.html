@@ -1,0 +1,98 @@
+{% extends "manager/base_manager.html" %}
+{% block title %}Technician Directory{% endblock %}
+
+{% block extra_css %}
+<style>
+.tech-card{background:#fff;border:1px solid var(--dw-gray-200);border-radius:var(--dw-radius);padding:1.1rem;box-shadow:var(--dw-shadow-sm);height:100%}
+.tech-avatar{width:40px;height:40px;border-radius:50%;background:#eff6ff;color:#1d4ed8;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.95rem;flex-shrink:0}
+</style>
+{% endblock %}
+
+{% block manager_content %}
+<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-wrench-adjustable-circle-fill text-primary me-2"></i>Technician Directory</h4>
+    <p class="text-muted small mb-0">Browse active technicians, trade specialities, building coverage, and current availability before assigning maintenance requests.</p>
+  </div>
+  <a href="{{ url_for('maintenance.maintenance_list') }}" class="btn btn-primary btn-sm fw-semibold">
+    <i class="bi bi-tools me-1"></i>Go to Maintenance Queue
+  </a>
+</div>
+
+<div class="dw-card p-3 mb-3">
+  <div class="row g-2 align-items-center">
+    <div class="col-md-5">
+      <input id="mgr-tech-search" type="search" class="form-control form-control-sm" placeholder="Filter by technician, skill, or building...">
+    </div>
+    <div class="col-md-3">
+      <select id="mgr-tech-status" class="form-select form-select-sm">
+        <option value="">All Statuses</option>
+        <option value="available">Available</option>
+        <option value="busy">Busy</option>
+        <option value="off_duty">Off Duty</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  {% for t in technicians %}
+  <div class="col-md-6 col-xl-4 mgr-tech-item"
+       data-search="{{ (t.full_name ~ ' ' ~ (t.speciality or '') ~ ' ' ~ (t.assigned_buildings or ''))|lower }}"
+       data-status="{{ t.effective_status }}">
+    <div class="tech-card">
+      <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+        <div class="d-flex align-items-center gap-2 min-width-0">
+          <div class="tech-avatar">{{ t.full_name[0]|upper }}</div>
+          <div class="min-width-0">
+            <div class="fw-bold text-truncate">{{ t.full_name }}</div>
+            <div class="text-muted small text-truncate">{{ t.speciality or 'General Maintenance' }}</div>
+          </div>
+        </div>
+        {% if t.effective_status == 'available' %}
+          <span class="badge bg-success-subtle text-success border border-success-subtle">Available</span>
+        {% elif t.effective_status == 'busy' %}
+          <span class="badge bg-warning-subtle text-warning border border-warning-subtle">Busy</span>
+        {% else %}
+          <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Off Duty</span>
+        {% endif %}
+      </div>
+      <div class="small text-muted mb-1">
+        <i class="bi bi-building me-1 text-primary"></i>
+        <strong>Buildings:</strong> {{ t.assigned_buildings or 'All Buildings' }}
+      </div>
+      <div class="small text-muted mb-1">
+        <i class="bi bi-telephone me-1"></i>{{ t.phone or 'No phone' }}
+        {% if t.email %} &bull; <i class="bi bi-envelope ms-1 me-1"></i>{{ t.email }}{% endif %}
+      </div>
+      <div class="small text-muted">
+        <i class="bi bi-briefcase me-1"></i>Active jobs: <strong>{{ t.active_jobs }}</strong>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="col-12">
+    <div class="dw-card p-5 text-center text-muted">
+      No active technicians found. Ask your Admin to add technicians to the directory.
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+<script>
+function _filterMgrTechs() {
+  const q = (document.getElementById('mgr-tech-search').value || '').trim().toLowerCase();
+  const st = document.getElementById('mgr-tech-status').value;
+  document.querySelectorAll('.mgr-tech-item').forEach(el => {
+    const okQ = !q || el.dataset.search.includes(q);
+    const okS = !st || el.dataset.status === st;
+    el.classList.toggle('d-none', !(okQ && okS));
+  });
+}
+document.getElementById('mgr-tech-search')?.addEventListener('input', _filterMgrTechs);
+document.getElementById('mgr-tech-status')?.addEventListener('change', _filterMgrTechs);
+</script>
+{% endblock %}

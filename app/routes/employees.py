@@ -143,14 +143,18 @@ def employee_detail(employee_id: int):
     except ValueError:
         abort(404)
 
+    from app.services import allocation_service as asvc
+
     active_alloc = svc.get_active_allocation(employee_id)
-    history, _   = svc.get_accommodation_history(employee_id, page=1, per_page=5)
+    history, _   = svc.get_accommodation_history(employee_id, page=1, per_page=100)
+    booking_requests, _ = asvc.list_requests(employee_id=employee_id, page=1, per_page=100)
 
     return render_template(
         "manager/employee_detail.html",
         employee=employee,
         active_alloc=active_alloc,
         recent_history=history,
+        booking_requests=booking_requests,
         is_admin=is_admin,
     )
 
@@ -180,15 +184,27 @@ def employee_history(employee_id: int):
 @employees_bp.get("/resident/profile")
 @resident_required
 def resident_profile():
-    """Resident views their own profile."""
+    """Resident views their own profile, all bookings, rooms, dates, and requests."""
+    from app.services import allocation_service as asvc
+
     employee = svc.get_employee_by_user_id(current_user.id, include_sensitive=True)
     if employee is None:
-        return render_template("resident/profile.html", employee=None, active_alloc=None)
+        return render_template(
+            "resident/profile.html",
+            employee=None,
+            active_alloc=None,
+            all_bookings=[],
+            booking_requests=[],
+        )
     active_alloc = svc.get_active_allocation(employee["id"])
+    all_bookings, _ = svc.get_accommodation_history(employee["id"], page=1, per_page=100)
+    booking_requests, _ = asvc.list_requests(employee_id=employee["id"], page=1, per_page=100)
     return render_template(
         "resident/profile.html",
         employee=employee,
         active_alloc=active_alloc,
+        all_bookings=all_bookings,
+        booking_requests=booking_requests,
     )
 
 
@@ -459,12 +475,22 @@ def api_worksites():
 @manager_required
 def api_unallocated_employees():
     """
-    GET /api/employees/unallocated?search=&per_page=10
+    GET /api/employees/unallocated?search=&per_page=10&check_in=&check_out=
 
-    Returns employees who do NOT have an active allocation today.
-    Used by allocation modals to show only allocatable employees.
+    Returns employees without an overlapping active allocation for the
+    requested dates (defaulting to today).
     """
+    from datetime import date as _date
     search   = request.args.get("search", "").strip() or None
     per_page = min(20, request.args.get("per_page", 10, type=int))
-    employees = svc.search_unallocated_employees(search=search, per_page=per_page)
+    ci_raw   = request.args.get("check_in", "").strip()
+    co_raw   = request.args.get("check_out", "").strip()
+    try:
+        ci = _date.fromisoformat(ci_raw) if ci_raw else None
+        co = _date.fromisoformat(co_raw) if co_raw else None
+    except ValueError:
+        return _err("Invalid date format (expected YYYY-MM-DD).", 400)
+    employees = svc.search_unallocated_employees(
+        search=search, per_page=per_page, check_in=ci, check_out=co
+    )
     return _ok({"employees": employees})

@@ -60,7 +60,7 @@
         <div class="text-center py-3">
           <i class="bi bi-house-slash fs-2 text-muted opacity-50 d-block mb-2"></i>
           <p class="text-muted small mb-3">No active accommodation assigned.</p>
-          <a href="#" class="btn btn-sm dw-btn-primary">
+          <a href="{{ url_for('allocation.search_beds_page') }}" class="btn btn-sm dw-btn-primary">
             <i class="bi bi-plus-circle me-1"></i>Request Accommodation
           </a>
         </div>
@@ -78,6 +78,7 @@
             <span class="badge bg-danger ms-1">{{ unread_notifications|length }}</span>
           {% endif %}
         </h6>
+        <a href="{{ url_for('notification.resident_notifications') }}" class="btn btn-sm btn-outline-primary">View All</a>
       </div>
 
       {% if unread_notifications %}
@@ -113,13 +114,13 @@
   <h6 class="fw-bold mb-3"><i class="bi bi-lightning me-2 text-primary"></i>Quick Actions</h6>
   <div class="row g-2">
     <div class="col-sm-4">
-      <a href="#" class="btn btn-outline-primary w-100 py-3">
+      <a href="{{ url_for('maintenance.resident_raise_form') }}" class="btn btn-outline-primary w-100 py-3">
         <i class="bi bi-tools d-block fs-4 mb-1"></i>
         <span class="small">Raise Maintenance</span>
       </a>
     </div>
     <div class="col-sm-4">
-      <a href="#" class="btn btn-outline-secondary w-100 py-3">
+      <a href="{{ url_for('billing.resident_statements') }}" class="btn btn-outline-secondary w-100 py-3">
         <i class="bi bi-receipt d-block fs-4 mb-1"></i>
         <span class="small">View Statements</span>
       </a>

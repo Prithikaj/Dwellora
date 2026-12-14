@@ -1,0 +1,52 @@
+<script>
+document.querySelectorAll('.btn-quick-assign').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const modalEl = document.getElementById('listAssignModal');
+    if (modalEl.parentElement !== document.body) document.body.appendChild(modalEl);
+    document.getElementById('la-req-id').value = btn.dataset.id;
+    document.getElementById('la-err').classList.add('d-none');
+    document.getElementById('la-notes').value = '';
+    document.getElementById('la-tech-select').value = '';
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    setTimeout(() => {
+      DWAISuggest.recommendTechnician(btn.dataset.cat || 'other', 'la-tech-select');
+    }, 250);
+  });
+});
+
+document.getElementById('la-confirm-btn').addEventListener('click', async () => {
+  const reqId  = document.getElementById('la-req-id').value;
+  const techId = document.getElementById('la-tech-select').value;
+  const notes  = document.getElementById('la-notes').value;
+  const errBox = document.getElementById('la-err');
+  errBox.classList.add('d-none');
+  if (!techId) {
+    errBox.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>Please select a technician.';
+    errBox.classList.remove('d-none');
+    return;
+  }
+  const btn = document.getElementById('la-confirm-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Assigning…';
+  try {
+    const r = await fetch(`/api/maintenance/${reqId}/assign`, {
+      method: 'POST',
+      body: JSON.stringify({ technician_id: parseInt(techId, 10), notes }),
+    });
+    const data = await r.json();
+    if (r.ok) {
+      bootstrap.Modal.getInstance(document.getElementById('listAssignModal'))?.hide();
+      DWToast.success(data.dispatch_notice || 'Technician assigned successfully!');
+      setTimeout(() => window.location.reload(), 850);
+    } else {
+      errBox.innerHTML = `<i class="bi bi-exclamation-octagon me-1"></i>${DWUtil.esc(data.error || 'Failed to assign.')}`;
+      errBox.classList.remove('d-none');
+      btn.disabled = false; btn.innerHTML = 'Assign &amp; Dispatch';
+    }
+  } catch {
+    errBox.innerHTML = '<i class="bi bi-wifi-off me-1"></i>Network error. Please try again.';
+    errBox.classList.remove('d-none');
+    btn.disabled = false; btn.innerHTML = 'Assign &amp; Dispatch';
+  }
+});
+</script>

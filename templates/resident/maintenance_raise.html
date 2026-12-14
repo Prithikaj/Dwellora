@@ -16,17 +16,35 @@
     <i class="bi bi-house-fill me-2"></i>
     Your room: <strong>Room {{ room.room_number }}</strong> &bull; {{ room.floor.building.building_name }}
   </div>
+  {% if active_requests %}
+  <div class="alert alert-info py-2 small mb-3">
+    <div class="fw-semibold mb-1"><i class="bi bi-info-circle me-1"></i>Active requests already open for this room (duplicates blocked):</div>
+    <div class="d-flex flex-wrap gap-2">
+      {% for ar in active_requests %}
+      <span class="badge bg-white text-dark border">
+        #{{ ar.id }} &bull; {{ ar.category|capitalize }} ({{ ar.status|replace('_',' ')|title }})
+      </span>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
   <input type="hidden" id="room-id" value="{{ room.id }}">
   {% else %}
-  <div class="alert alert-warning py-2 small mb-3">
-    <i class="bi bi-exclamation-triangle me-2"></i>
-    You don't have an active room allocation. Contact your manager.
+  <div class="alert alert-warning py-2 small mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <span>
+      <i class="bi bi-exclamation-triangle me-2"></i>
+      You don't have an active room allocation. Please request a bed or contact your manager.
+    </span>
+    <a href="{{ url_for('allocation.search_beds_page') }}" class="btn btn-sm btn-outline-warning">Find a Bed</a>
   </div>
   {% endif %}
 
   <div class="row g-3" id="raise-form">
     <div class="col-md-6">
-      <label class="form-label small fw-semibold">Category *</label>
+      <label class="form-label small fw-semibold d-flex align-items-center justify-content-between">
+        <span>Category *</span>
+        <span id="cat-auto-badge" class="badge bg-primary-subtle text-primary border border-primary-subtle d-none">Auto-assigned</span>
+      </label>
       <select id="f-category" class="form-select form-select-sm">
         {% for c in CATEGORIES %}
         <option value="{{ c }}">{{ c|capitalize }}</option>
@@ -34,7 +52,10 @@
       </select>
     </div>
     <div class="col-md-6">
-      <label class="form-label small fw-semibold">Priority *</label>
+      <label class="form-label small fw-semibold d-flex align-items-center justify-content-between">
+        <span>Priority *</span>
+        <span id="pri-auto-badge" class="badge bg-success-subtle text-success border border-success-subtle d-none">Assigned</span>
+      </label>
       <select id="f-priority" class="form-select form-select-sm">
         {% for p in PRIORITIES %}
         <option value="{{ p }}" {% if p == 'medium' %}selected{% endif %}>{{ p|capitalize }}</option>
@@ -42,11 +63,50 @@
       </select>
     </div>
     <div class="col-12">
-      <label class="form-label small fw-semibold">Description *
-        <span class="text-muted fw-normal">(min 10 characters)</span>
-      </label>
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
+        <label for="f-description" class="form-label small fw-semibold mb-0">Description *
+          <span class="text-muted fw-normal">(min 10 characters)</span>
+        </label>
+        <div class="d-flex align-items-center gap-2">
+          <select id="voice-lang" class="form-select form-select-sm py-0" style="width:auto;font-size:.74rem" title="Voice language">
+            <option value="en-US">English (US)</option>
+            <option value="en-IN">English (IN)</option>
+            <option value="en-GB">English (UK)</option>
+          </select>
+          <button type="button" class="dw-voice-btn" id="btn-voice-desc" aria-pressed="false"
+                  title="Dictate your maintenance issue using your microphone">
+            <i class="bi bi-mic-fill"></i><span>Voice Input</span>
+          </button>
+        </div>
+      </div>
       <textarea id="f-description" class="form-control form-control-sm" rows="4"
-                placeholder="Describe the issue in detail..."></textarea>
+                placeholder="Type or use Voice Input to describe the issue in detail..."></textarea>
+      <div id="voice-status" class="dw-voice-status d-none mt-1"></div>
+
+      <!-- Interactive Voice Category & Priority Prompt -->
+      <div id="voice-priority-prompt" class="dw-voice-prompt-card d-none mt-2">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <div class="small fw-semibold text-dark">
+            <i class="bi bi-check-circle-fill text-primary me-1"></i>
+            Category set to <span id="vp-cat-label" class="text-primary text-capitalize">Other</span>.
+            <span class="ms-1">What priority should we assign?</span>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <button type="button" class="dw-voice-btn" id="btn-voice-priority" aria-pressed="false"
+                    title="Speak priority: Low, Medium, High, or Urgent">
+              <i class="bi bi-mic-fill"></i><span>Speak Priority</span>
+            </button>
+            <button type="button" class="btn-close btn-sm" id="btn-close-vp" aria-label="Dismiss"></button>
+          </div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary btn-pick-priority" data-priority="low">Low</button>
+          <button type="button" class="btn btn-sm btn-outline-primary btn-pick-priority" data-priority="medium">Medium</button>
+          <button type="button" class="btn btn-sm btn-outline-warning btn-pick-priority" data-priority="high">High</button>
+          <button type="button" class="btn btn-sm btn-outline-danger btn-pick-priority" data-priority="urgent">Urgent</button>
+          <span id="vp-status" class="small text-muted ms-1"></span>
+        </div>
+      </div>
     </div>
     <div class="col-12">
       <label class="form-label small fw-semibold">Photo
@@ -83,6 +143,208 @@
 {% block extra_js %}
 <script>
 let uploadedImagePath = null;
+let priorityListener = null;
+
+function flashField(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.add("dw-field-flash");
+  setTimeout(() => el.classList.remove("dw-field-flash"), 1400);
+}
+
+function stopPriorityVoice() {
+  if (priorityListener) {
+    priorityListener.stop();
+    priorityListener = null;
+  }
+  try { window.speechSynthesis?.cancel(); } catch (_) { /* ignore */ }
+  const pBtn = document.getElementById("btn-voice-priority");
+  if (pBtn) {
+    pBtn.classList.remove("is-listening");
+    pBtn.innerHTML = '<i class="bi bi-mic-fill"></i><span>Speak Priority</span>';
+    pBtn.setAttribute("aria-pressed", "false");
+  }
+}
+
+function assignCategory(cat) {
+  if (!cat) return;
+  const sel = document.getElementById("f-category");
+  if (sel) {
+    sel.value = cat;
+    flashField("f-category");
+  }
+  const badge = document.getElementById("cat-auto-badge");
+  if (badge) {
+    badge.textContent = "Auto: " + cat;
+    badge.classList.remove("d-none");
+  }
+}
+
+function assignPriority(priority, fromVoice) {
+  if (!priority) return;
+  stopPriorityVoice();
+  const sel = document.getElementById("f-priority");
+  if (sel) {
+    sel.value = priority;
+    flashField("f-priority");
+  }
+  const badge = document.getElementById("pri-auto-badge");
+  if (badge) {
+    badge.textContent = (fromVoice ? "Voice: " : "Set: ") + priority;
+    badge.classList.remove("d-none");
+  }
+  document.querySelectorAll(".btn-pick-priority").forEach(btn => {
+    const active = btn.dataset.priority === priority;
+    btn.classList.toggle("active", active);
+  });
+  const st = document.getElementById("vp-status");
+  if (st) st.textContent = `Priority assigned: ${priority.charAt(0).toUpperCase() + priority.slice(1)}`;
+  DWSounds.success();
+  DWToast.success(`Priority assigned: ${priority}`);
+}
+
+function startPriorityListening() {
+  stopPriorityVoice();
+  const pBtn = document.getElementById("btn-voice-priority");
+  const st = document.getElementById("vp-status");
+  if (!DWVoiceInput.isSupported()) {
+    if (st) st.textContent = "Select a priority button above.";
+    return;
+  }
+  if (pBtn) {
+    pBtn.classList.add("is-listening");
+    pBtn.innerHTML = '<i class="bi bi-stop-circle-fill"></i><span>Listening...</span>';
+    pBtn.setAttribute("aria-pressed", "true");
+  }
+  if (st) st.textContent = "Listening — say Low, Medium, High, or Urgent...";
+  priorityListener = DWVoiceInput.listenOnce({
+    langSelectId: "voice-lang",
+    onTranscript(spoken) {
+      const parsed = DWVoiceInput.parsePriority(spoken);
+      if (parsed) {
+        assignPriority(parsed, true);
+      } else {
+        stopPriorityVoice();
+        if (st) st.textContent = `Heard "${spoken.trim()}". Tap Low, Medium, High, Urgent or click Speak Priority.`;
+      }
+    },
+    onError(err) {
+      stopPriorityVoice();
+      if (err === "not-allowed" || err === "service-not-allowed") {
+        if (st) st.textContent = "Microphone blocked. Tap a priority button above.";
+      } else if (err === "no-speech") {
+        if (st) st.textContent = "No priority heard. Tap a priority button or click Speak Priority.";
+      } else if (err !== "aborted") {
+        if (st) st.textContent = "Tap a priority button or click Speak Priority.";
+      }
+    },
+    onEnd(gotResult) {
+      if (!gotResult) stopPriorityVoice();
+    },
+  });
+}
+
+async function classifyAndPromptPriority(descText) {
+  const desc = (descText || "").trim();
+  if (!desc) return;
+
+  let detectedCat = "other";
+  let suggestedPri = DWVoiceInput.parsePriority(desc) || "medium";
+  let aiText = "";
+
+  if (desc.length >= 10) {
+    try {
+      const r = await fetch("/api/maintenance/classify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ description: desc }),
+      });
+      const data = await r.json();
+      if (r.ok && data.category) {
+        detectedCat = data.category;
+        suggestedPri = DWVoiceInput.parsePriority(desc) || data.priority || "medium";
+        aiText = data.ai_used
+          ? `Suggested: ${data.category} / ${data.priority} — ${data.summary}`
+          : (data.explanation || `Detected category: ${data.category}`);
+      }
+    } catch (_) { /* fallback gracefully */ }
+  } else {
+    const t = ` ${desc.toLowerCase()} `;
+    if (/\b(tap|pipe|leak|sink|toilet|shower|drain|water)\b/.test(t)) detectedCat = "plumbing";
+    else if (/\b(light|bulb|switch|socket|plug|power|fan|wire)\b/.test(t)) detectedCat = "electrical";
+    else if (/\b(ac|air|cool|heater|vent|hvac)\b/.test(t)) detectedCat = "hvac";
+    else if (/\b(bed|chair|table|desk|wardrobe|door|cupboard)\b/.test(t)) detectedCat = "furniture";
+    else if (/\b(fridge|oven|microwave|washer|tv|iron)\b/.test(t)) detectedCat = "appliance";
+    else if (/\b(clean|dirty|dust|pest|smell|garbage)\b/.test(t)) detectedCat = "cleaning";
+    else if (/\b(wall|ceiling|window|lock|crack|floor|roof)\b/.test(t)) detectedCat = "structural";
+    aiText = `Detected "${detectedCat}" from voice (${desc.length} chars) — add a bit more detail (min 10 chars) before submitting.`;
+  }
+
+  assignCategory(detectedCat);
+  if (aiText) {
+    document.getElementById("ai-text").textContent = aiText;
+    document.getElementById("ai-result").classList.remove("d-none");
+  }
+
+  // Highlight suggested priority pill without locking user out of choosing
+  document.querySelectorAll(".btn-pick-priority").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.priority === suggestedPri);
+  });
+
+  const promptCard = document.getElementById("voice-priority-prompt");
+  document.getElementById("vp-cat-label").textContent = detectedCat;
+  document.getElementById("vp-status").textContent = `Suggested: ${suggestedPri} — say or pick priority.`;
+  promptCard.classList.remove("d-none");
+
+  const st = document.getElementById("voice-status");
+  if (st) {
+    st.textContent = `Category assigned to "${detectedCat}". Confirm or speak priority below.`;
+    st.classList.remove("d-none");
+  }
+
+  // Ask audibly and listen for priority reply (if browser supports speech)
+  DWVoiceInput.speak(
+    `Category assigned to ${detectedCat}. What priority would you like: low, medium, high, or urgent?`,
+    () => {
+      if (!promptCard.classList.contains("d-none")) {
+        startPriorityListening();
+      }
+    }
+  );
+}
+
+document.getElementById("btn-voice-desc").addEventListener("click", () => {
+  stopPriorityVoice();
+});
+
+document.getElementById("btn-voice-priority").addEventListener("click", () => {
+  const pBtn = document.getElementById("btn-voice-priority");
+  if (pBtn.classList.contains("is-listening")) {
+    stopPriorityVoice();
+    document.getElementById("vp-status").textContent = "Tap a priority button or click Speak Priority.";
+  } else {
+    startPriorityListening();
+  }
+});
+
+document.getElementById("btn-close-vp").addEventListener("click", () => {
+  stopPriorityVoice();
+  document.getElementById("voice-priority-prompt").classList.add("d-none");
+});
+
+document.querySelectorAll(".btn-pick-priority").forEach(btn => {
+  btn.addEventListener("click", () => assignPriority(btn.dataset.priority, false));
+});
+
+const voiceDescCtrl = DWVoiceInput.attach({
+  buttonId: "btn-voice-desc",
+  targetId: "f-description",
+  statusId: "voice-status",
+  langSelectId: "voice-lang",
+  onTranscriptEnd(text) {
+    classifyAndPromptPriority(text);
+  }
+});
 
 // Image preview + upload
 document.getElementById("f-image").addEventListener("change", async (e) => {
@@ -98,9 +360,9 @@ document.getElementById("f-image").addEventListener("change", async (e) => {
     const data = await r.json();
     if (r.ok) {
       uploadedImagePath = data.path;
-      preview.innerHTML = `<img src="/static/${data.path}" class="img-fluid rounded mt-1" style="max-height:160px">`;
+      preview.innerHTML = `<img src="/static/${DWUtil.esc(data.path)}" class="img-fluid rounded mt-1" style="max-height:160px">`;
     } else {
-      preview.innerHTML = `<span class="text-danger small">${data.error||"Upload failed."}</span>`;
+      preview.innerHTML = `<span class="text-danger small">${DWUtil.esc(data.error||"Upload failed.")}</span>`;
     }
   } catch { preview.innerHTML = `<span class="text-danger small">Upload error.</span>`; }
 });
@@ -108,7 +370,7 @@ document.getElementById("f-image").addEventListener("change", async (e) => {
 // AI classification
 document.getElementById("btn-ai-suggest").addEventListener("click", async () => {
   const desc = document.getElementById("f-description").value.trim();
-  if (desc.length < 10) { alert("Enter at least 10 characters in the description first."); return; }
+  if (desc.length < 10) { DWToast.warning("Enter at least 10 characters in the description first."); return; }
   const btn = document.getElementById("btn-ai-suggest");
   btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
   try {
@@ -117,22 +379,26 @@ document.getElementById("btn-ai-suggest").addEventListener("click", async () => 
       body: JSON.stringify({description: desc}),
     });
     const data = await r.json();
-    if (r.ok && data.ai_used) {
-      document.getElementById("f-category").value = data.category;
-      document.getElementById("f-priority").value = data.priority;
-      document.getElementById("ai-text").textContent =
-        `Suggested: ${data.category} / ${data.priority} — ${data.summary}`;
+    if (r.ok && data.category) {
+      assignCategory(data.category);
+      document.getElementById("f-priority").value = data.priority || "medium";
+      flashField("f-priority");
+      document.getElementById("ai-text").textContent = data.ai_used
+        ? `Suggested: ${data.category} / ${data.priority} — ${data.summary}`
+        : (data.explanation || `Default suggestion: ${data.category} / ${data.priority}`);
       document.getElementById("ai-result").classList.remove("d-none");
     } else {
-      document.getElementById("ai-text").textContent = data.explanation || "AI not available.";
+      document.getElementById("ai-text").textContent = data.error || data.explanation || "AI not available.";
       document.getElementById("ai-result").classList.remove("d-none");
     }
-  } catch { alert("AI request failed."); }
+  } catch { DWToast.error("AI classification request failed."); }
   finally { btn.disabled = false; btn.innerHTML = '<i class="bi bi-stars me-1"></i>AI Classify'; }
 });
 
 // Submit
 document.getElementById("btn-submit").addEventListener("click", async () => {
+  voiceDescCtrl?.stop();
+  stopPriorityVoice();
   const errBox = document.getElementById("form-error");
   const sucBox = document.getElementById("form-success");
   errBox.classList.add("d-none");
@@ -171,15 +437,23 @@ document.getElementById("btn-submit").addEventListener("click", async () => {
         Request <strong>#${data.id}</strong> submitted! A technician will be assigned shortly.
         <a href="/resident/maintenance" class="alert-link ms-2">View all requests &rarr;</a>`;
       sucBox.classList.remove("d-none");
+      DWSounds.success();
+      DWToast.success("Maintenance request submitted!");
       document.getElementById("f-description").value = "";
       document.getElementById("f-image").value = "";
       uploadedImagePath = null;
       document.getElementById("image-preview").innerHTML = "";
       document.getElementById("ai-result").classList.add("d-none");
+      document.getElementById("voice-priority-prompt").classList.add("d-none");
+      document.getElementById("cat-auto-badge").classList.add("d-none");
+      document.getElementById("pri-auto-badge").classList.add("d-none");
+      document.getElementById("voice-status").classList.add("d-none");
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
-      errBox.textContent = data.error || "Submission failed. Please try again.";
+      errBox.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-2"></i>${DWUtil.esc(data.error || "Submission failed. Please try again.")} <a href="/resident/maintenance" class="alert-link ms-1">View my requests &rarr;</a>`;
       errBox.classList.remove("d-none");
+      DWSounds.error();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   } catch {
     errBox.textContent = "Network error. Please check your connection and try again.";

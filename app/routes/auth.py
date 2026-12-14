@@ -41,7 +41,18 @@ def _dashboard_for(user) -> str:
 
 def _safe_next(next_url: str) -> bool:
     """Return True only if next_url is a relative path (prevents open redirect)."""
-    return next_url and next_url.startswith("/") and not next_url.startswith("//")
+    return bool(next_url and next_url.startswith("/") and not next_url.startswith("//"))
+
+
+def _can_access_next(user, next_url: str) -> bool:
+    """Ensure next_url matches the authenticated user's role permissions."""
+    if not _safe_next(next_url):
+        return False
+    if next_url.startswith("/admin") and user.role != "admin":
+        return False
+    if next_url.startswith("/manager") and user.role not in ("admin", "manager"):
+        return False
+    return True
 
 
 # --------------------------------------------------------------------------- #
@@ -70,6 +81,7 @@ def login():
             flash("Invalid email or password. Please try again.", "error")
             return render_template("auth/login.html", email=email), 401
 
+        session.permanent = True
         login_user(user, remember=remember, duration=timedelta(days=7))
         log_audit(
             action="login",
@@ -79,11 +91,72 @@ def login():
         )
 
         next_url = request.args.get("next") or request.form.get("next")
-        if _safe_next(next_url):
+        if _can_access_next(user, next_url):
             return redirect(next_url)
         return redirect(_dashboard_for(user))
 
-    return render_template("auth/login.html")
+    return render_template("auth/login.html", email=request.args.get("email", ""))
+
+
+@auth_bp.route("/register", methods=["GET", "POST"])
+def register():
+    """Self-service resident account registration with linked employee profile."""
+    if current_user.is_authenticated:
+        return redirect(_dashboard_for(current_user))
+
+    if request.method == "POST":
+        # Explicitly reject attempts to self-assign admin/manager role during signup
+        supplied_role = (request.form.get("role") or "").strip().lower()
+        if supplied_role and supplied_role != "resident":
+            flash("Self-registration is restricted to resident accounts.", "error")
+            return render_template("auth/register.html"), 403
+
+        full_name     = request.form.get("full_name", "").strip()
+        email         = request.form.get("email", "").strip().lower()
+        employee_code = request.form.get("employee_code", "").strip()
+        gender        = request.form.get("gender", "male").strip().lower()
+        department    = request.form.get("department", "").strip() or None
+        worksite      = request.form.get("worksite", "").strip() or None
+        password      = request.form.get("password", "")
+        confirm       = request.form.get("confirm_password", "")
+
+        form_ctx = {
+            "full_name": full_name,
+            "email": email,
+            "employee_code": employee_code,
+            "gender": gender,
+            "department": department or "",
+            "worksite": worksite or "",
+        }
+
+        if password != confirm:
+            flash("Passwords do not match.", "error")
+            return render_template("auth/register.html", **form_ctx), 400
+
+        from app.services.employee_service import create_employee
+        try:
+            emp = create_employee({
+                "employee_code": employee_code,
+                "full_name": full_name,
+                "email": email,
+                "password": password,
+                "gender": gender,
+                "department": department,
+                "worksite": worksite,
+            })
+            log_audit(
+                action="create",
+                entity_type="Employee",
+                entity_id=emp["id"],
+                description=f"Self-registered resident account: {email}",
+            )
+            flash("Account created! You can now sign in with your email.", "success")
+            return redirect(url_for("auth.login", email=email))
+        except ValueError as e:
+            flash(str(e), "error")
+            return render_template("auth/register.html", **form_ctx), 400
+
+    return render_template("auth/register.html")
 
 
 @auth_bp.route("/logout")

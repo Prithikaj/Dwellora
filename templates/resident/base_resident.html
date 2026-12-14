@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="dw-portal-layout">
+<div class="dw-portal-layout" data-dw-role="{{ current_user.role if current_user.is_authenticated else '' }}">
 
   <!-- SIDEBAR -->
   <nav class="dw-sidebar d-flex flex-column" id="residentSidebar">
@@ -16,12 +16,12 @@
         <div class="dw-avatar-circle">{{ current_user.full_name[0]|upper }}</div>
         <div class="overflow-hidden">
           <div class="text-white fw-semibold small text-truncate">{{ current_user.full_name }}</div>
-          <div class="text-muted small text-truncate">{{ current_user.email }}</div>
+          <div class="text-white-50 small text-truncate">{{ current_user.email }}</div>
         </div>
       </div>
     </div>
 
-    <ul class="nav flex-column flex-grow-1 px-2 py-2" style="overflow-y:auto">
+    <ul class="nav flex-column flex-grow-1 px-2 py-2 dw-sidebar-nav">
 
       <li class="dw-sidebar-section-label">Home</li>
       <li class="nav-item">
@@ -84,7 +84,7 @@
           <i class="bi bi-bell-fill"></i> Notifications
           {% if current_user.is_authenticated %}
             {% set unread = current_user.notifications.filter_by(is_read=False).count() %}
-            {% if unread > 0 %}<span class="badge bg-danger ms-auto">{{ unread }}</span>{% endif %}
+            <span class="badge bg-danger ms-auto dw-notif-badge {% if unread == 0 %}d-none{% endif %}">{{ unread }}</span>
           {% endif %}
         </a>
       </li>

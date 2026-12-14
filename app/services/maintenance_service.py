@@ -30,6 +30,7 @@ from app.models.maintenance import (
     MAINTENANCE_CATEGORIES,
     MAINTENANCE_PRIORITIES,
     MAINTENANCE_STATUSES,
+    TECHNICIAN_AVAILABILITY,
 )
 from app.models.notification import Notification
 from app.models.building import Room, Floor, Building
@@ -86,20 +87,40 @@ def _ser_assignment(a: MaintenanceAssignment) -> Dict[str, Any]:
     }
 
 
+def _active_job_count(tech_id: int) -> int:
+    """Count active (unsolved) assignments for a technician."""
+    return (
+        MaintenanceAssignment.query
+        .join(MaintenanceRequest, MaintenanceRequest.id == MaintenanceAssignment.request_id)
+        .filter(
+            MaintenanceAssignment.technician_id == tech_id,
+            MaintenanceAssignment.status.in_(["assigned", "accepted", "in_progress"]),
+            MaintenanceRequest.status.in_(["open", "assigned", "in_progress", "reopened"]),
+        )
+        .count()
+    )
+
+
 def _ser_technician(t: Technician) -> Dict[str, Any]:
-    active_jobs = MaintenanceAssignment.query.filter_by(
-        technician_id=t.id
-    ).filter(
-        MaintenanceAssignment.status.in_(["assigned", "accepted", "in_progress"])
-    ).count()
+    active_jobs = _active_job_count(t.id)
+    avail = getattr(t, "availability_status", None) or "available"
+    if not t.is_active or avail == "off_duty":
+        effective_status = "off_duty"
+    elif avail == "busy" or active_jobs > 0:
+        effective_status = "busy"
+    else:
+        effective_status = "available"
     return {
-        "id":          t.id,
-        "full_name":   t.full_name,
-        "phone":       t.phone,
-        "email":       t.email,
-        "speciality":  t.speciality,
-        "is_active":   t.is_active,
-        "active_jobs": active_jobs,
+        "id":                  t.id,
+        "full_name":           t.full_name,
+        "phone":               t.phone,
+        "email":               t.email,
+        "speciality":          t.speciality,
+        "assigned_buildings":  getattr(t, "assigned_buildings", None),
+        "availability_status": avail,
+        "effective_status":    effective_status,
+        "is_active":           t.is_active,
+        "active_jobs":         active_jobs,
     }
 
 
@@ -150,27 +171,117 @@ def _notify(user_id: int, title: str, message: str, notif_type: str = "maintenan
 
 
 # --------------------------------------------------------------------------- #
-# AI classification (Groq — gracefully degrades)                              #
+# AI classification (Groq with smart keyword fallback)                        #
 # --------------------------------------------------------------------------- #
+
+_CATEGORY_KEYWORDS: Dict[str, tuple] = {
+    "plumbing": (
+        "tap", "faucet", "pipe", "leak", "leaking", "drip", "dripping",
+        "sink", "toilet", "flush", "drain", "clog", "clogged", "blocked",
+        "shower", "bathroom", "water", "geyser", "basin", "sewage", "plumbing",
+        "overflow", "valve", "washbasin",
+    ),
+    "electrical": (
+        "light", "bulb", "switch", "socket", "plug", "outlet", "power",
+        "wire", "wiring", "spark", "sparking", "short circuit", "breaker",
+        "fuse", "trip", "tripping", "fan", "lamp", "voltage", "shock",
+        "electric", "electrical", "tube light", "blackout",
+    ),
+    "hvac": (
+        "ac", "a/c", "air conditioner", "air conditioning", "cooling", "cool",
+        "heater", "heating", "thermostat", "vent", "ventilation", "duct",
+        "hvac", "humid", "chiller", "warm room", "hot room", "no cooling",
+    ),
+    "furniture": (
+        "bed", "mattress", "chair", "table", "desk", "cupboard", "wardrobe",
+        "closet", "shelf", "drawer", "cabinet", "sofa", "couch", "stool",
+        "bunk", "furniture", "hinge", "handle", "study table", "bedframe",
+    ),
+    "appliance": (
+        "fridge", "refrigerator", "microwave", "oven", "stove", "washer",
+        "washing machine", "dryer", "kettle", "toaster", "tv", "television",
+        "iron", "induction", "dispenser", "appliance", "water purifier",
+    ),
+    "cleaning": (
+        "clean", "cleaning", "dirty", "dust", "trash", "garbage", "stain",
+        "smell", "odor", "odour", "pest", "cockroach", "ant", "mouse",
+        "rat", "bug", "mold", "mould", "hygiene", "sweep", "mop", "sanit",
+    ),
+    "structural": (
+        "wall", "ceiling", "roof", "floor", "tile", "tiles", "window",
+        "glass", "door", "lock", "latch", "key", "crack", "paint",
+        "peeling", "plaster", "damp", "seepage", "balcony", "railing",
+    ),
+}
+
+_URGENT_KEYWORDS = (
+    "urgent", "emergency", "immediately", "asap", "fire", "smoke",
+    "sparking", "shock", "flood", "flooding", "burst", "no water",
+    "no power", "locked out", "broken lock", "gas", "danger", "hazard",
+    "critical",
+)
+_HIGH_KEYWORDS = (
+    "high priority", "high", "serious", "major", "unusable", "not working",
+    "completely broken", "badly", "severe", "overflow", "cannot sleep",
+)
+_LOW_KEYWORDS = (
+    "low priority", "low", "minor", "small", "cosmetic", "whenever",
+    "not urgent", "slight",
+)
+
+
+def _rule_classify_complaint(description: str, reason: str = "") -> Dict[str, Any]:
+    """Deterministic keyword fallback when Groq is unconfigured or unreachable."""
+    import re
+
+    text = f" {(description or '').lower()} "
+    best_cat = "other"
+    best_hits = 0
+
+    for cat, words in _CATEGORY_KEYWORDS.items():
+        hits = 0
+        for w in words:
+            if " " in w or "/" in w:
+                if w in text:
+                    hits += 2
+            elif re.search(rf"\b{re.escape(w)}\b", text):
+                hits += 1
+        if hits > best_hits:
+            best_hits = hits
+            best_cat = cat
+
+    priority = "medium"
+    if any(re.search(rf"\b{re.escape(w)}\b", text) if " " not in w else (w in text) for w in _URGENT_KEYWORDS):
+        priority = "urgent"
+    elif any(re.search(rf"\b{re.escape(w)}\b", text) if " " not in w else (w in text) for w in _HIGH_KEYWORDS):
+        priority = "high"
+    elif any(re.search(rf"\b{re.escape(w)}\b", text) if " " not in w else (w in text) for w in _LOW_KEYWORDS):
+        priority = "low"
+
+    if best_cat != "other":
+        explanation = f"Smart rule match: detected {best_cat} issue ({priority} suggested)."
+    else:
+        explanation = reason or "AI classification not available; defaulted to other / medium."
+
+    return {
+        "category":    best_cat,
+        "priority":    priority,
+        "summary":     (description or "")[:200],
+        "ai_used":     False,
+        "explanation": explanation,
+    }
+
 
 def classify_complaint(description: str) -> Dict[str, Any]:
     """
     Use Groq to classify a maintenance complaint.
 
-    Returns a dict with keys: category, priority, summary, recommended_category.
-    Falls back to defaults if the API key is missing or the call fails.
+    Returns a dict with keys: category, priority, summary, ai_used, explanation.
+    Falls back to keyword classification if the API key is missing or the call fails.
     """
-    default = {
-        "category":    "other",
-        "priority":    "medium",
-        "summary":     description[:200],
-        "ai_used":     False,
-        "explanation": "AI classification not available.",
-    }
-
     api_key = os.environ.get("GROQ_API_KEY", "")
     if not api_key:
-        return default
+        return _rule_classify_complaint(description)
 
     try:
         from groq import Groq
@@ -223,38 +334,36 @@ Complaint: {description}"""
             "explanation": parsed.get("explanation", ""),
         }
     except Exception as exc:
-        return {**default, "explanation": f"AI error: {exc}"}
+        return _rule_classify_complaint(description, reason=f"AI fallback ({exc})")
 
 
-def recommend_technician(category: str) -> Optional[Dict[str, Any]]:
+def recommend_technician(category: str, building_name: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """
-    Recommend the best available technician for a given category.
+    Recommend the best available technician for a given category (and optional building).
 
-    Picks an active technician whose speciality contains the category,
-    ordered by current active workload (fewest active jobs first).
-    Returns None if no matching technician is found.
+    Excludes inactive and off-duty technicians; prefers matching speciality
+    and building coverage, ordered by fewest active jobs and availability.
     """
-    techs = (
-        Technician.query
-        .filter(Technician.is_active == True)   # noqa: E712
-        .filter(Technician.speciality.ilike(f"%{category}%"))
-        .all()
+    base = Technician.query.filter(
+        Technician.is_active == True,  # noqa: E712
+        Technician.availability_status != "off_duty",
     )
+    techs = base.filter(Technician.speciality.ilike(f"%{category}%")).all()
     if not techs:
-        # Fallback: any active technician with least workload
-        techs = Technician.query.filter(Technician.is_active == True).all()   # noqa: E712
-
+        techs = base.all()
     if not techs:
         return None
 
-    def _workload(t: Technician) -> int:
-        return MaintenanceAssignment.query.filter_by(
-            technician_id=t.id
-        ).filter(
-            MaintenanceAssignment.status.in_(["assigned", "accepted", "in_progress"])
-        ).count()
+    b_low = (building_name or "").strip().lower()
 
-    best = min(techs, key=_workload)
+    def _score(t: Technician):
+        active_cnt = _active_job_count(t.id)
+        b_text = (t.assigned_buildings or "").lower()
+        b_mismatch = 0 if (not b_low or not b_text or b_low in b_text) else 1
+        busy_flag = 1 if (t.availability_status == "busy" or active_cnt > 0) else 0
+        return (b_mismatch, busy_flag, active_cnt, t.id)
+
+    best = min(techs, key=_score)
     return _ser_technician(best)
 
 
@@ -277,8 +386,13 @@ def _validate_resident_room(employee_id: int, room_id: int) -> None:
         .filter(
             Allocation.employee_id == employee_id,
             Room.id == room_id,
-            Allocation.status.in_(["confirmed", "checked_in"]),
-            Allocation.check_in_date <= today,
+            or_(
+                Allocation.status == "checked_in",
+                db.and_(
+                    Allocation.status == "confirmed",
+                    Allocation.check_in_date <= today,
+                ),
+            ),
             or_(
                 Allocation.check_out_date.is_(None),
                 Allocation.check_out_date >= today,
@@ -323,6 +437,33 @@ def raise_request(
     if actor_role == "resident":
         _validate_resident_room(employee_id, room_id)
 
+    # Prevent duplicate active requests for the same room/category or identical open description
+    active_statuses = ("open", "assigned", "in_progress", "reopened")
+    norm_desc = description.strip().lower()
+    existing = (
+        MaintenanceRequest.query
+        .filter(
+            MaintenanceRequest.room_id == room_id,
+            MaintenanceRequest.status.in_(active_statuses),
+            or_(
+                MaintenanceRequest.category == category,
+                db.and_(
+                    MaintenanceRequest.employee_id == employee_id,
+                    func.lower(func.trim(MaintenanceRequest.description)) == norm_desc,
+                ),
+            ),
+        )
+        .order_by(MaintenanceRequest.id.desc())
+        .first()
+    )
+    if existing is not None:
+        st_lbl = existing.status.replace("_", " ")
+        raise ValueError(
+            f"An active maintenance request (#{existing.id}, status: {st_lbl}) "
+            f"for this {existing.category} issue in this room already exists. "
+            "No duplicate request was created."
+        )
+
     req = MaintenanceRequest(
         employee_id=employee_id,
         room_id=room_id,
@@ -349,6 +490,7 @@ def raise_request(
 def list_requests(
     employee_id: Optional[int] = None,
     building_id: Optional[int] = None,
+    building_ids: Optional[List[int]] = None,
     room_id: Optional[int] = None,
     category: Optional[str] = None,
     priority: Optional[str] = None,
@@ -357,6 +499,7 @@ def list_requests(
     per_page: int = 20,
     sort_by: str = "created_at",
     sort_dir: str = "desc",
+    include_assignments: bool = False,
 ) -> Tuple[List[Dict], Dict]:
     q = MaintenanceRequest.query
 
@@ -370,13 +513,19 @@ def list_requests(
         q = q.filter(MaintenanceRequest.priority == priority)
     if status:
         q = q.filter(MaintenanceRequest.status == status)
-    if building_id:
+    if building_id or building_ids is not None:
         q = (
             q.join(Room,     Room.id     == MaintenanceRequest.room_id)
              .join(Floor,    Floor.id    == Room.floor_id)
              .join(Building, Building.id == Floor.building_id)
-             .filter(Building.id == building_id)
         )
+        if building_id:
+            q = q.filter(Building.id == building_id)
+        if building_ids is not None:
+            if not building_ids:
+                q = q.filter(Building.id == -1)
+            else:
+                q = q.filter(Building.id.in_(building_ids))
 
     sort_map = {
         "created_at": MaintenanceRequest.created_at,
@@ -388,7 +537,7 @@ def list_requests(
     q = q.order_by(col.desc() if sort_dir == "desc" else col.asc())
 
     items, meta = _paginate(q, page, per_page)
-    return [_ser_request(r) for r in items], meta
+    return [_ser_request(r, include_assignments=include_assignments) for r in items], meta
 
 
 def get_request(request_id: int, include_assignments: bool = True) -> Dict:
@@ -444,7 +593,13 @@ def assign_technician(
         raise ValueError(f"Technician {tech.full_name} is not active.")
 
     old_status = r.status
-    # Create assignment row
+    # Mark any prior active assignment as reassigned
+    prior = MaintenanceAssignment.query.filter_by(request_id=request_id).filter(
+        MaintenanceAssignment.status.in_(["assigned", "accepted", "in_progress"])
+    ).all()
+    for prev in prior:
+        prev.status = "reassigned"
+
     assignment = MaintenanceAssignment(
         request_id=request_id,
         technician_id=technician_id,
@@ -455,8 +610,11 @@ def assign_technician(
     )
     db.session.add(assignment)
     r.status = "assigned"
+
+    contact = ", ".join(x for x in (tech.phone, tech.email) if x) or "operational directory"
+    dispatch_notice = f"Assignment dispatched to {tech.full_name} ({contact})."
     _write_history(r, old_status, "assigned", actor_id,
-                   f"Assigned to {tech.full_name}.")
+                   f"Assigned to {tech.full_name}. {dispatch_notice}")
 
     # Notify resident
     if r.employee and r.employee.user:
@@ -465,9 +623,20 @@ def assign_technician(
             "Maintenance Request Assigned",
             f"Your request #{r.id} has been assigned to technician {tech.full_name}.",
         )
+    # Record operational dispatch alert for manager/admin workflow
+    if actor_id:
+        room = db.session.get(Room, r.room_id) if r.room_id else None
+        room_lbl = f"Room {room.room_number}" if room else f"Request #{r.id}"
+        _notify(
+            actor_id,
+            "Technician Dispatched",
+            f"{tech.full_name} assigned to {room_lbl} ({r.category}, #{r.id}). Notification logged via {contact}.",
+        )
 
     db.session.commit()
-    return _ser_request(r, include_assignments=True)
+    out = _ser_request(r, include_assignments=True)
+    out["dispatch_notice"] = dispatch_notice
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -489,16 +658,40 @@ def _transition(request_id: int, new_status: str,
     return _ser_request(r, include_assignments=True)
 
 
+def _complete_request_assignments(request_id: int) -> None:
+    """Mark all open assignments for *request_id* completed so technician workload drops."""
+    open_assigns = (
+        MaintenanceAssignment.query
+        .filter_by(request_id=request_id)
+        .filter(MaintenanceAssignment.status.in_(["assigned", "accepted", "in_progress"]))
+        .all()
+    )
+    touched_tech_ids = set()
+    now_ts = _now()
+    for assign in open_assigns:
+        assign.status = "completed"
+        assign.completed_at = now_ts
+        touched_tech_ids.add(assign.technician_id)
+    db.session.flush()
+    for tid in touched_tech_ids:
+        tech = db.session.get(Technician, tid)
+        if tech and tech.availability_status == "busy" and _active_job_count(tid) == 0:
+            tech.availability_status = "available"
+
+
 def mark_in_progress(request_id: int, actor_id: int, notes: str = "") -> Dict:
     r = db.session.get(MaintenanceRequest, request_id)
     if r is None:
         raise ValueError(f"Request {request_id} not found.")
     if r.status not in ("assigned", "reopened"):
         raise ValueError(f"Cannot move to in_progress from '{r.status}'.")
-    # Update active assignment
-    active_assign = MaintenanceAssignment.query.filter_by(
-        request_id=request_id, status="assigned"
-    ).order_by(MaintenanceAssignment.id.desc()).first()
+    active_assign = (
+        MaintenanceAssignment.query
+        .filter_by(request_id=request_id)
+        .filter(MaintenanceAssignment.status.in_(["assigned", "accepted"]))
+        .order_by(MaintenanceAssignment.id.desc())
+        .first()
+    )
     if active_assign:
         active_assign.status = "in_progress"
     return _transition(request_id, "in_progress", actor_id, notes or "Work started.")
@@ -510,15 +703,7 @@ def mark_resolved(request_id: int, actor_id: int, notes: str = "") -> Dict:
         raise ValueError(f"Request {request_id} not found.")
     if r.status not in ("in_progress", "assigned"):
         raise ValueError(f"Cannot resolve from '{r.status}'.")
-    # Complete assignment
-    active_assign = MaintenanceAssignment.query.filter_by(
-        request_id=request_id,
-    ).filter(
-        MaintenanceAssignment.status.in_(["assigned", "in_progress"])
-    ).order_by(MaintenanceAssignment.id.desc()).first()
-    if active_assign:
-        active_assign.status = "completed"
-        active_assign.completed_at = _now()
+    _complete_request_assignments(request_id)
     result = _transition(request_id, "resolved", actor_id, notes or "Issue resolved.")
     # Notify resident
     if r.employee and r.employee.user:
@@ -533,7 +718,16 @@ def close_request(request_id: int, actor_id: int, notes: str = "") -> Dict:
         raise ValueError(f"Request {request_id} not found.")
     if r.status != "resolved":
         raise ValueError(f"Can only close a resolved request (current: '{r.status}').")
-    return _transition(request_id, "closed", actor_id, notes or "Request closed.")
+    _complete_request_assignments(request_id)
+    result = _transition(request_id, "closed", actor_id, notes or "Work verified and request closed.")
+    if r.employee and r.employee.user:
+        _notify(
+            r.employee.user.id,
+            "Maintenance Request Verified & Closed",
+            f"Your maintenance request #{r.id} has been verified and closed.",
+        )
+        db.session.commit()
+    return result
 
 
 def reopen_request(request_id: int, actor_id: int, notes: str = "") -> Dict:
@@ -576,16 +770,22 @@ def create_technician(data: Dict) -> Dict:
     full_name = (data.get("full_name") or "").strip()
     if not full_name:
         raise ValueError("full_name is required.")
-    if data.get("email"):
-        existing = Technician.query.filter_by(email=data["email"].strip().lower()).first()
+    email = (data.get("email") or "").strip().lower() or None
+    if email:
+        existing = Technician.query.filter_by(email=email).first()
         if existing:
             raise ValueError(f"Technician with email '{data['email']}' already exists.")
+    avail = (data.get("availability_status") or "available").strip().lower()
+    if avail not in TECHNICIAN_AVAILABILITY:
+        raise ValueError(f"availability_status must be one of {TECHNICIAN_AVAILABILITY}.")
     t = Technician(
         full_name=full_name,
-        phone=data.get("phone"),
-        email=data.get("email", "").strip().lower() or None,
-        speciality=data.get("speciality"),
-        is_active=data.get("is_active", True),
+        phone=(data.get("phone") or "").strip() or None,
+        email=email,
+        speciality=(data.get("speciality") or "").strip() or None,
+        assigned_buildings=(data.get("assigned_buildings") or "").strip() or None,
+        availability_status=avail,
+        is_active=bool(data.get("is_active", True)),
     )
     db.session.add(t)
     db.session.commit()
@@ -596,9 +796,26 @@ def update_technician(tech_id: int, data: Dict) -> Dict:
     t = db.session.get(Technician, tech_id)
     if t is None:
         raise ValueError(f"Technician {tech_id} not found.")
-    for field in ("full_name", "phone", "email", "speciality", "is_active"):
+    if "availability_status" in data and data["availability_status"] is not None:
+        avail = str(data["availability_status"]).strip().lower()
+        if avail not in TECHNICIAN_AVAILABILITY:
+            raise ValueError(f"availability_status must be one of {TECHNICIAN_AVAILABILITY}.")
+        t.availability_status = avail
+    if "email" in data:
+        new_email = (data.get("email") or "").strip().lower() or None
+        if new_email and new_email != t.email:
+            dup = Technician.query.filter_by(email=new_email).first()
+            if dup and dup.id != t.id:
+                raise ValueError(f"Technician with email '{new_email}' already exists.")
+        t.email = new_email
+    for field in ("full_name", "phone", "speciality", "assigned_buildings"):
         if field in data and data[field] is not None:
-            setattr(t, field, data[field])
+            val = str(data[field]).strip()
+            if field == "full_name" and not val:
+                raise ValueError("full_name cannot be empty.")
+            setattr(t, field, val or None)
+    if "is_active" in data and data["is_active"] is not None:
+        t.is_active = bool(data["is_active"])
     db.session.commit()
     return _ser_technician(t)
 
@@ -607,7 +824,7 @@ def update_technician(tech_id: int, data: Dict) -> Dict:
 # Overdue monitoring                                                           #
 # --------------------------------------------------------------------------- #
 
-def overdue_requests(days_open: int = 3) -> List[Dict]:
+def overdue_requests(days_open: int = 3, building_ids: Optional[List[int]] = None) -> List[Dict]:
     """Return open/assigned/in_progress requests older than *days_open* days."""
     threshold = datetime.now(timezone.utc) - timedelta(days=days_open)
     q = (
@@ -616,6 +833,15 @@ def overdue_requests(days_open: int = 3) -> List[Dict]:
             MaintenanceRequest.status.in_(["open", "assigned", "in_progress", "reopened"]),
             MaintenanceRequest.created_at < threshold,
         )
-        .order_by(MaintenanceRequest.created_at.asc())
     )
+    if building_ids is not None:
+        if not building_ids:
+            return []
+        q = (
+            q.join(Room, Room.id == MaintenanceRequest.room_id)
+             .join(Floor, Floor.id == Room.floor_id)
+             .join(Building, Building.id == Floor.building_id)
+             .filter(Building.id.in_(building_ids))
+        )
+    q = q.order_by(MaintenanceRequest.created_at.asc())
     return [_ser_request(r) for r in q.all()]
