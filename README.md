@@ -3,6 +3,8 @@
 > **NectarIT Project** | Full-stack Flask + PostgreSQL application  
 > Covering property inventory, bed allocation & room transfers, technician maintenance workflow, prorated billing & monthly statements, role-based portals, announcements with Gmail SMTP delivery, AI recommendations, natural-language search, occupancy forecasting, and an agentic AI + voice assistant.
 
+**Live Production Demo:** [Welcome to dwellora | Smart Accommodation](https://dwellora-demo.duckdns.org/) *(Deployed on AWS EC2 with Docker, Gunicorn, Nginx, PostgreSQL, and Let's Encrypt HTTPS)*
+
 ---
 
 ## Project Overview
@@ -24,6 +26,65 @@ Manual management of large employee housing portfolios leads to:
 
 dwellora solves this with real-time occupancy data, enforced business rules,
 building-scoped permissions, automated alerts, and AI assistance at every decision point.
+
+---
+
+## End-to-End Workflow
+
+Dwellora connects HR onboarding, accommodation operations, resident self-service, maintenance, and monthly billing into one continuous lifecycle:
+
+```mermaid
+flowchart LR
+    A["1. Admin Setup (Buildings, Rooms, Beds & Policies)"] --> B["2. Employee Onboarding (Single or Excel Bulk Import)"]
+    B --> C["3. Smart Bed Search & Recommendation (Hard Rules + Scoring)"]
+    C --> D["4. Allocation & Check-In (GiST Overlap Guard + Inventory Handover)"]
+    D --> E["5. Resident Self-Service (Room QR & Voice Maintenance)"]
+    E --> F["6. Technician Assignment & Resolution (Audit Trail)"]
+    D --> G["7. Prorated Billing & Monthly Statements (Automated Calculation)"]
+    B --> H["8. Expiry Alerts, Announcements & 3-Month Forecast"]
+```
+
+1. **Property & Access Setup (Admin):** Admin configures Buildings, Floors, Rooms, Beds, gender/building policies, and assigns Accommodation Managers to specific buildings (`manager_buildings`).
+2. **Employee Onboarding (Admin / HR):** Employees are added individually or via Excel Bulk Import (`openpyxl`) along with visa, ID, and contract dates.
+3. **Intelligent Bed Discovery & Allocation (Manager / Resident):**
+   - Residents can browse eligible beds and submit a bed/transfer request (with optional **Voice Input** notes).
+   - Managers use **Space Explorer**, **AI Natural-Language Search**, or the **Two-Stage Recommendation Engine** (hard policy filters + soft preference scoring) to allocate a bed.
+   - PostgreSQL enforces an `EXCLUDE USING gist` date-range constraint so two active allocations can never double-book the same bed.
+4. **Check-In & Inventory Handover (Manager):** At check-in, bed status updates atomically and issued items (keys, mattress, linen) are recorded in `inventory_handovers` with condition tracking.
+5. **Maintenance via Signed Room QR & Voice Dictation (Resident → Manager → Technician):**
+   - Residents raise tickets directly from their portal or by scanning a room's **HMAC-signed QR code** (`/maintenance/room?token=...`).
+   - Using the **Web Speech API** over HTTPS, residents can dictate the complaint description and speak the priority (`Low`, `Medium`, `High`, `Urgent`), attach photos, and receive AI category/priority suggestions.
+   - Managers assign technicians from the directory and track resolution history.
+6. **Prorated Billing, Expiry Alerts & Forecasting (Automated + Manager):**
+   - Monthly charges automatically prorate mid-month check-ins, check-outs, and transfers using exact calendar days and `Decimal` arithmetic, generating monthly statements.
+   - APScheduler checks upcoming visa, ID, and contract expiries (`30 / 15 / 7 / 0` days) with deduplicated reminders, while the **3-Month Occupancy Forecast** combines active allocations, checkouts, and hiring plans.
+
+---
+
+## Application Screenshots
+
+> Captured from the live AWS deployment at **[Welcome to dwellora | Smart Accommodation](https://dwellora-demo.duckdns.org/)**.
+
+### 1. Landing Page & Operations Overview
+![Dwellora Landing Page](docs/screenshots/landing.png)
+
+### 2. Admin System Analytics (Chart.js)
+![Admin System Analytics](docs/screenshots/admin-analytics.png)
+
+### 3. Manager Dashboard
+![Manager Dashboard](docs/screenshots/manager-dashboard.png)
+
+### 4. Smart Space Explorer (Building → Floor → Room → Bed)
+![Smart Space Explorer](docs/screenshots/space-explorer.png)
+
+### 5. AI Operations Assistant (Specialist Agents & Tool Execution)
+![AI Operations Assistant](docs/screenshots/ai-assistant.png)
+
+### 6. Resident Portal — Voice-Enabled Maintenance Request
+![Resident Voice-Enabled Maintenance Request](docs/screenshots/voice-maintenance.png)
+
+### 7. Resident Portal — Monthly Statements & Prorated Charges
+![Resident Monthly Statements](docs/screenshots/resident-statements.png)
 
 ---
 
@@ -68,6 +129,284 @@ building-scoped permissions, automated alerts, and AI assistance at every decisi
 | Rate limiting | Flask-Limiter |
 | CSRF | Flask-WTF |
 | Frontend | Bootstrap 5.3, Bootstrap Icons, Chart.js 4, vanilla JS, Web Speech API |
+
+---
+
+## Database ER Diagram
+
+Dwellora uses **25 normalized PostgreSQL tables** managed via SQLAlchemy 2.0 and Alembic migrations, including a database-level `EXCLUDE USING gist` constraint (`btree_gist`) on `allocations` to prevent overlapping active bed bookings.
+
+```mermaid
+erDiagram
+    users ||--o| employees : "1:1 HR profile"
+    users ||--o{ manager_buildings : "assigned scope"
+    users ||--o{ notifications : "receives"
+    users ||--o{ announcements : "creates"
+    users ||--o{ announcement_receipts : "reads/acks"
+    users ||--o{ audit_logs : "performs"
+
+    buildings ||--o{ building_policies : "enforces"
+    buildings ||--o{ floors : "contains"
+    buildings ||--o{ manager_buildings : "managed via"
+    buildings ||--o{ hiring_plans : "targets"
+    buildings ||--o{ rent_configurations : "pricing override"
+
+    floors ||--o{ rooms : "contains"
+    rooms ||--o{ beds : "contains"
+    rooms ||--o{ maintenance_requests : "linked to"
+
+    employees ||--o{ allocation_requests : "submits"
+    employees ||--o{ allocations : "holds"
+    employees ||--o{ allocation_history : "tracked in"
+    employees ||--o{ inventory_handovers : "receives items"
+    employees ||--o{ maintenance_requests : "reports"
+    employees ||--o{ monthly_charges : "billed"
+    employees ||--o{ statements : "issued"
+    employees ||--o{ documents : "owns"
+
+    beds ||--o{ allocation_requests : "requested"
+    beds ||--o{ allocations : "assigned"
+
+    allocations ||--o{ allocation_history : "audits"
+    allocations ||--o{ inventory_handovers : "handover items"
+    allocations ||--o{ monthly_charges : "generates"
+
+    maintenance_requests ||--o{ maintenance_assignments : "assigned to"
+    maintenance_requests ||--o{ maintenance_history : "status trail"
+    technicians ||--o{ maintenance_assignments : "executes"
+
+    announcements ||--o{ announcement_receipts : "tracks"
+    notifications ||--o| announcement_receipts : "links"
+
+    users {
+        int id PK
+        string full_name
+        string email UK
+        string password_hash
+        string role
+        bool is_active
+        bool can_announce
+    }
+    employees {
+        int id PK
+        int user_id FK
+        string employee_code UK
+        string gender
+        string department
+        string worksite
+        string shift_timing
+        date contract_end_date
+        date visa_expiry_date
+    }
+    buildings {
+        int id PK
+        string building_name UK
+        string building_code UK
+        string worksite
+        string gender_policy
+        bool is_active
+    }
+    building_policies {
+        int id PK
+        int building_id FK
+        string policy_key
+        string policy_value
+    }
+    manager_buildings {
+        int id PK
+        int user_id FK
+        int building_id FK
+    }
+    floors {
+        int id PK
+        int building_id FK
+        int floor_number
+        string floor_name
+    }
+    rooms {
+        int id PK
+        int floor_id FK
+        string room_number
+        string room_type
+        int capacity
+        string gender_eligibility
+        decimal monthly_rent
+        string status
+    }
+    beds {
+        int id PK
+        int room_id FK
+        string bed_number
+        string status
+    }
+    allocation_requests {
+        int id PK
+        int employee_id FK
+        int preferred_building_id FK
+        int requested_bed_id FK
+        int manager_id FK
+        date requested_check_in
+        string status
+    }
+    allocations {
+        int id PK
+        int employee_id FK
+        int bed_id FK
+        int approved_by FK
+        date check_in_date
+        date check_out_date
+        string status
+    }
+    allocation_history {
+        int id PK
+        int allocation_id FK
+        int employee_id FK
+        int changed_by FK
+        string old_status
+        string new_status
+    }
+    inventory_handovers {
+        int id PK
+        int allocation_id FK
+        int employee_id FK
+        string item_name
+        int quantity
+        string condition_at_handover
+        string condition_at_return
+    }
+    technicians {
+        int id PK
+        string full_name
+        string speciality
+        string availability_status
+        bool is_active
+    }
+    maintenance_requests {
+        int id PK
+        int employee_id FK
+        int room_id FK
+        string category
+        string priority
+        string status
+        string image_path
+    }
+    maintenance_assignments {
+        int id PK
+        int request_id FK
+        int technician_id FK
+        int assigned_by_id FK
+        string status
+    }
+    maintenance_history {
+        int id PK
+        int request_id FK
+        int changed_by_id FK
+        string old_status
+        string new_status
+    }
+    rent_configurations {
+        int id PK
+        int building_id FK
+        string room_type
+        decimal monthly_rate
+        date effective_from
+    }
+    monthly_charges {
+        int id PK
+        int employee_id FK
+        int allocation_id FK
+        smallint billing_year
+        smallint billing_month
+        decimal base_rent
+        decimal total_amount
+    }
+    statements {
+        int id PK
+        int employee_id FK
+        smallint billing_year
+        smallint billing_month
+        decimal net_payable
+        string status
+    }
+    hiring_plans {
+        int id PK
+        int building_id FK
+        int created_by_id FK
+        int expected_headcount
+        date expected_joining_date
+        string status
+    }
+    documents {
+        int id PK
+        int employee_id FK
+        int verified_by_id FK
+        string document_type
+        date expiry_date
+        string verification_status
+    }
+    announcements {
+        int id PK
+        int created_by_id FK
+        int target_building_id FK
+        string title
+        string target_audience
+        string priority
+    }
+    announcement_receipts {
+        int id PK
+        int announcement_id FK
+        int user_id FK
+        int notification_id FK
+        bool is_read
+        bool is_acknowledged
+    }
+    notifications {
+        int id PK
+        int user_id FK
+        string title
+        string notif_type
+        bool is_read
+    }
+    audit_logs {
+        int id PK
+        int user_id FK
+        string entity_type
+        int entity_id
+        string action
+        text changes
+    }
+```
+
+---
+
+## Production Deployment
+
+Dwellora supports containerized deployment on an Ubuntu EC2 instance.
+
+**Live URL:** [https://dwellora-demo.duckdns.org/](https://dwellora-demo.duckdns.org/)
+
+Deployment architecture:
+- AWS EC2 (Ubuntu 24.04)
+- Docker Engine and Docker Compose
+- Flask application served through Gunicorn (1 worker, 2 threads on internal port `5000`)
+- Nginx reverse proxy (ports `80` / `443` on host, proxying to `127.0.0.1:5000`)
+- PostgreSQL container (`postgres:16-alpine`) with persistent named Docker volume + persistent uploads volume
+- Custom DuckDNS domain (`dwellora-demo.duckdns.org`) and HTTPS using Let's Encrypt (`certbot` + `python3-certbot-nginx`)
+
+```mermaid
+flowchart LR
+    U["User Browser (HTTPS :443)"] --> SG["AWS Security Group (80, 443, restricted 22)"]
+    SG --> N["Nginx Reverse Proxy (TLS Termination + HTTP->HTTPS Redirect)"]
+    N --> G["Gunicorn WSGI Server (Docker web container :5000)"]
+    G --> F["Flask App (Routes, Services, AI/Agents)"]
+    F --> PG["PostgreSQL 16 Container (Internal :5432 + Named Volume)"]
+```
+
+### Production Highlights
+- **Network Isolation:** PostgreSQL (`5432`) and Gunicorn (`5000`) are kept private inside the instance/Docker network; all external traffic enters solely through Nginx over HTTPS.
+- **Automated Startup:** Container startup automatically executes `flask db upgrade` (Alembic migrations) and seeds demo accounts when the database is empty, guarded by PostgreSQL and `/health` healthchecks.
+- **HTTPS for Voice Features:** Serving over Let's Encrypt HTTPS enables browser secure-context permissions required by the **Web Speech API** microphone dictation on resident maintenance and request forms.
+- **Security Hardening:** Production mode enforces `SESSION_COOKIE_SECURE=True`, `HttpOnly` and `SameSite=Lax` cookies, non-root container execution (`dwellora` user in multi-stage `Dockerfile`), Argon2id password hashing, CSRF protection, and rate limiting.
 
 ---
 
