@@ -9,7 +9,7 @@
 
 ## Project Overview
 
-dwellora automates the full lifecycle of employee accommodation — from property
+Dwellora automates the full lifecycle of employee accommodation — from property
 inventory through bed allocation, room transfers, check-in/check-out handovers,
 maintenance, billing, document expiry alerts, organization announcements, and
 AI-powered decision support. It serves three strictly separated RBAC roles:
